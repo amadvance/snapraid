@@ -1,7 +1,7 @@
 SnapRAID HISTORY
 ================
 
-15.3 (WorkInProgress)
+15.3 2026/12
 =====================
  * Fix an internal inconsistency termination when removing from the
    configuration file a data disk that shares the same UUID with
