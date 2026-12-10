@@ -17,7 +17,13 @@ This is the list of TODO items for SnapRAID.
 
 * Use statx() instead of lstat() when scanning directories.
 
-* Integration with MergerFS ?
+* Support non-consecutive parity levels in the configuration, allowing gaps
+  in the parity sequence (e.g. defining parity and 3-parity without 2-parity).
+  Allow adding and removing arbitrary parity levels without affecting the
+  existing ones or requiring a full parity rebuild. Ensure that all operations
+  (sync, scrub, check, fix, and status) correctly handle such configurations
+  and that reintroduced parity levels are properly initialized before being
+  used for recovery (issue #82).
 
 * Restore ownership and permissions, at least in Unix.
 
