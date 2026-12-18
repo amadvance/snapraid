@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 Andrea Mazzoleni
 
+/*
+ * The kernels below keep their state in vector registers across separate
+ * asm statements without declaring them, so the compiler must not use
+ * vector registers itself, as when the Linux kernel builds with -mno-sse.
+ */
+#if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+#pragma GCC target("general-regs-only")
+#endif
+
 #include "internal.h"
 #include "gf.h"
 #include "cpu.h"
