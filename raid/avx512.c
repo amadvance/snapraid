@@ -2,8 +2,12 @@
 // Copyright (C) 2026 Andrea Mazzoleni
 
 #include "internal.h"
-#include "gf.h"
 #include "cpu.h"
+
+/* reserve the SIMD registers for the hand-written assembly, up to RAID_SIMD_END */
+RAID_SIMD_START
+
+#include "simd.h"
 
 #ifdef CONFIG_X86_64
 /*
@@ -28,10 +32,10 @@ static __always_inline void raid_gen1_avx512bw_gen(int nd, size_t size, void **v
 	raid_avx_begin();
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile ("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
+		raid_asm("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
 
 		for (d = 1; d <= l - 1; d += 2) {
-			asm volatile (
+			raid_asm(
 				"vmovdqa64 %0,%%zmm1\n\t"
 				"vpternlogq $0x96,%1,%%zmm1,%%zmm0"
 				:
@@ -40,13 +44,13 @@ static __always_inline void raid_gen1_avx512bw_gen(int nd, size_t size, void **v
 		}
 
 		if (d == l) {
-			asm volatile ("vpxorq %0,%%zmm0,%%zmm0" : : "m" (v[l][i]));
+			raid_asm("vpxorq %0,%%zmm0,%%zmm0" : : "m" (v[l][i]));
 		}
 
 		if (streaming)
-			asm volatile ("vmovntdq %%zmm0,%0" : "=m" (p[i]));
+			raid_asm("vmovntdq %%zmm0,%0" : "=m" (p[i]));
 		else
-			asm volatile ("vmovdqa64 %%zmm0,%0" : "=m" (p[i]));
+			raid_asm("vmovdqa64 %%zmm0,%0" : "=m" (p[i]));
 	}
 
 	raid_avx_end(streaming);
@@ -66,188 +70,188 @@ static __always_inline void raid_gen2_avx512bw_gen(int nd, size_t size, void **v
 
 	if (nd == 1) {
 		if (v[1] != v[0])
-			memcpy(v[1], v[0], size);
+			__builtin_memcpy(v[1], v[0], size);
 		if (v[2] != v[0])
-			memcpy(v[2], v[0], size);
+			__builtin_memcpy(v[2], v[0], size);
 		return;
 	}
 
 	raid_avx_begin();
 
-	asm volatile ("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
+	raid_asm("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
 
 	/* preload as many Q coefficient tables as possible */
-	asm volatile ("vbroadcasti32x4 %0,%%zmm4" : : "m" (raid_gfcauchypshufb[1][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm5" : : "m" (raid_gfcauchypshufb[1][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[2][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm7" : : "m" (raid_gfcauchypshufb[2][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm8" : : "m" (raid_gfcauchypshufb[3][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm9" : : "m" (raid_gfcauchypshufb[3][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm10" : : "m" (raid_gfcauchypshufb[4][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm11" : : "m" (raid_gfcauchypshufb[4][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[5][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[5][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[6][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[6][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[7][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[7][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[8][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[8][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[9][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[9][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm22" : : "m" (raid_gfcauchypshufb[10][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm23" : : "m" (raid_gfcauchypshufb[10][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm24" : : "m" (raid_gfcauchypshufb[11][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm25" : : "m" (raid_gfcauchypshufb[11][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm26" : : "m" (raid_gfcauchypshufb[12][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm27" : : "m" (raid_gfcauchypshufb[12][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm28" : : "m" (raid_gfcauchypshufb[13][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm29" : : "m" (raid_gfcauchypshufb[13][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm4" : : "m" (raid_gfcauchypshufb[1][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm5" : : "m" (raid_gfcauchypshufb[1][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[2][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm7" : : "m" (raid_gfcauchypshufb[2][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm8" : : "m" (raid_gfcauchypshufb[3][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm9" : : "m" (raid_gfcauchypshufb[3][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm10" : : "m" (raid_gfcauchypshufb[4][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm11" : : "m" (raid_gfcauchypshufb[4][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[5][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[5][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[6][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[6][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[7][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[7][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[8][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[8][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[9][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[9][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm22" : : "m" (raid_gfcauchypshufb[10][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm23" : : "m" (raid_gfcauchypshufb[10][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm24" : : "m" (raid_gfcauchypshufb[11][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm25" : : "m" (raid_gfcauchypshufb[11][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm26" : : "m" (raid_gfcauchypshufb[12][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm27" : : "m" (raid_gfcauchypshufb[12][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm28" : : "m" (raid_gfcauchypshufb[13][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm29" : : "m" (raid_gfcauchypshufb[13][0][1]));
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile ("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
-		asm volatile ("vmovdqa64 %zmm0,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
+		raid_asm("vmovdqa64 %zmm0,%zmm1");
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[1][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm4,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm5,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[1][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm4,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm5,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 2)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[2][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm6,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm7,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[2][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm6,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm7,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 3)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[3][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm8,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm9,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[3][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm8,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm9,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 4)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[4][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm10,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm11,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[4][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm10,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm11,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 5)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[5][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm12,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm13,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[5][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm12,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm13,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 6)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[6][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm14,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm15,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[6][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm14,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm15,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 7)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[7][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm16,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm17,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[7][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm16,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm17,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 8)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[8][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm18,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm19,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[8][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm18,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm19,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 9)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[9][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm20,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm21,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[9][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm20,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm21,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 10)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[10][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm22,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm23,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[10][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm22,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm23,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 11)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[11][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm24,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm25,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[11][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm24,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm25,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 12)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[12][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm26,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm27,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[12][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm26,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm27,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 13)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[13][i]));
-		asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-		asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
-		asm volatile ("vpshufb %zmm2,%zmm28,%zmm2");
-		asm volatile ("vpshufb %zmm3,%zmm29,%zmm3");
-		asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[13][i]));
+		raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm2,%zmm3");
+		raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm3");
+		raid_asm("vpshufb %zmm2,%zmm28,%zmm2");
+		raid_asm("vpshufb %zmm3,%zmm29,%zmm3");
+		raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		if (nd == 14)
 			goto store;
 
@@ -256,30 +260,30 @@ static __always_inline void raid_gen2_avx512bw_gen(int nd, size_t size, void **v
 		 * tables. Process D14 and later with the normal loop.
 		 */
 		for (d = 14; d < nd; ++d) {
-			asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (v[d][i]));
+			raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (v[d][i]));
 
-			asm volatile ("vpxorq %zmm2,%zmm0,%zmm0");
+			raid_asm("vpxorq %zmm2,%zmm0,%zmm0");
 
-			asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-			asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-			asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
+			raid_asm("vpsrlw $4,%zmm2,%zmm3");
+			raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+			raid_asm("vpandq %zmm31,%zmm3,%zmm3");
 
-			asm volatile ("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[d][0][0]));
-			asm volatile ("vpshufb %zmm2,%zmm30,%zmm2");
+			raid_asm("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[d][0][0]));
+			raid_asm("vpshufb %zmm2,%zmm30,%zmm2");
 
-			asm volatile ("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[d][0][1]));
-			asm volatile ("vpshufb %zmm3,%zmm30,%zmm3");
+			raid_asm("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[d][0][1]));
+			raid_asm("vpshufb %zmm3,%zmm30,%zmm3");
 
-			asm volatile ("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
+			raid_asm("vpternlogq $0x96,%zmm2,%zmm3,%zmm1");
 		}
 
 store:
 		if (streaming) {
-			asm volatile ("vmovntdq %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovntdq %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovntdq %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovntdq %%zmm1,%0" : "=m" (v[nd + 1][i]));
 		} else {
-			asm volatile ("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
 		}
 	}
 
@@ -300,130 +304,130 @@ static __always_inline void raid_gen3_avx512bw_gen(int nd, size_t size, void **v
 
 	if (nd == 1) {
 		if (v[1] != v[0])
-			memcpy(v[1], v[0], size);
+			__builtin_memcpy(v[1], v[0], size);
 		if (v[2] != v[0])
-			memcpy(v[2], v[0], size);
+			__builtin_memcpy(v[2], v[0], size);
 		if (v[3] != v[0])
-			memcpy(v[3], v[0], size);
+			__builtin_memcpy(v[3], v[0], size);
 		return;
 	}
 
 	raid_avx_begin();
 
-	asm volatile ("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
+	raid_asm("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
 
 	/* preload as many Q and R coefficient tables as possible */
-	asm volatile ("vbroadcasti32x4 %0,%%zmm7" : : "m" (raid_gfcauchypshufb[1][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm8" : : "m" (raid_gfcauchypshufb[1][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm9" : : "m" (raid_gfcauchypshufb[1][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm10" : : "m" (raid_gfcauchypshufb[1][1][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm11" : : "m" (raid_gfcauchypshufb[2][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[2][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[2][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[2][1][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[3][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[3][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[3][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[3][1][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[4][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[4][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[4][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm22" : : "m" (raid_gfcauchypshufb[4][1][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm23" : : "m" (raid_gfcauchypshufb[5][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm24" : : "m" (raid_gfcauchypshufb[5][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm25" : : "m" (raid_gfcauchypshufb[5][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm26" : : "m" (raid_gfcauchypshufb[5][1][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm27" : : "m" (raid_gfcauchypshufb[6][0][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm28" : : "m" (raid_gfcauchypshufb[6][0][1]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm29" : : "m" (raid_gfcauchypshufb[6][1][0]));
-	asm volatile ("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[6][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm7" : : "m" (raid_gfcauchypshufb[1][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm8" : : "m" (raid_gfcauchypshufb[1][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm9" : : "m" (raid_gfcauchypshufb[1][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm10" : : "m" (raid_gfcauchypshufb[1][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm11" : : "m" (raid_gfcauchypshufb[2][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[2][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[2][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[2][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[3][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[3][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[3][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[3][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[4][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[4][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[4][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm22" : : "m" (raid_gfcauchypshufb[4][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm23" : : "m" (raid_gfcauchypshufb[5][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm24" : : "m" (raid_gfcauchypshufb[5][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm25" : : "m" (raid_gfcauchypshufb[5][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm26" : : "m" (raid_gfcauchypshufb[5][1][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm27" : : "m" (raid_gfcauchypshufb[6][0][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm28" : : "m" (raid_gfcauchypshufb[6][0][1]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm29" : : "m" (raid_gfcauchypshufb[6][1][0]));
+	raid_asm("vbroadcasti32x4 %0,%%zmm30" : : "m" (raid_gfcauchypshufb[6][1][1]));
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile ("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
-		asm volatile ("vmovdqa64 %zmm0,%zmm1");
-		asm volatile ("vmovdqa64 %zmm0,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
+		raid_asm("vmovdqa64 %zmm0,%zmm1");
+		raid_asm("vmovdqa64 %zmm0,%zmm2");
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[1][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm7,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm8,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm9,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm10,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[1][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm7,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm8,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm9,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm10,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 2)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[2][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm11,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm12,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm13,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm14,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[2][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm11,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm12,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm13,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm14,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 3)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[3][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm15,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm16,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm17,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm18,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[3][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm15,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm16,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm17,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm18,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 4)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[4][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm19,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm20,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm21,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm22,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[4][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm19,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm20,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm21,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm22,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 5)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[5][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm23,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm24,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm25,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm26,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[5][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm23,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm24,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm25,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm26,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 6)
 			goto store;
 
-		asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[6][i]));
-		asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-		asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-		asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-		asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
-		asm volatile ("vpshufb %zmm4,%zmm27,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm28,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
-		asm volatile ("vpshufb %zmm4,%zmm29,%zmm3");
-		asm volatile ("vpshufb %zmm5,%zmm30,%zmm6");
-		asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+		raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[6][i]));
+		raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+		raid_asm("vpsrlw $4,%zmm3,%zmm5");
+		raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+		raid_asm("vpandq %zmm31,%zmm5,%zmm5");
+		raid_asm("vpshufb %zmm4,%zmm27,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm28,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+		raid_asm("vpshufb %zmm4,%zmm29,%zmm3");
+		raid_asm("vpshufb %zmm5,%zmm30,%zmm6");
+		raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		if (nd == 7)
 			goto store;
 
@@ -432,34 +436,34 @@ static __always_inline void raid_gen3_avx512bw_gen(int nd, size_t size, void **v
 		 * tables. Process D7 and later with the normal loop.
 		 */
 		for (d = 7; d < nd; ++d) {
-			asm volatile ("vmovdqa64 %0,%%zmm3" : : "m" (v[d][i]));
-			asm volatile ("vpxorq %zmm3,%zmm0,%zmm0");
-			asm volatile ("vpsrlw $4,%zmm3,%zmm5");
-			asm volatile ("vpandq %zmm31,%zmm3,%zmm4");
-			asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
+			raid_asm("vmovdqa64 %0,%%zmm3" : : "m" (v[d][i]));
+			raid_asm("vpxorq %zmm3,%zmm0,%zmm0");
+			raid_asm("vpsrlw $4,%zmm3,%zmm5");
+			raid_asm("vpandq %zmm31,%zmm3,%zmm4");
+			raid_asm("vpandq %zmm31,%zmm5,%zmm5");
 
-			asm volatile ("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[d][0][0]));
-			asm volatile ("vpshufb %zmm4,%zmm6,%zmm6");
-			asm volatile ("vbroadcasti32x4 %0,%%zmm3" : : "m" (raid_gfcauchypshufb[d][0][1]));
-			asm volatile ("vpshufb %zmm5,%zmm3,%zmm3");
-			asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
+			raid_asm("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[d][0][0]));
+			raid_asm("vpshufb %zmm4,%zmm6,%zmm6");
+			raid_asm("vbroadcasti32x4 %0,%%zmm3" : : "m" (raid_gfcauchypshufb[d][0][1]));
+			raid_asm("vpshufb %zmm5,%zmm3,%zmm3");
+			raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm1");
 
-			asm volatile ("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[d][1][0]));
-			asm volatile ("vpshufb %zmm4,%zmm6,%zmm6");
-			asm volatile ("vbroadcasti32x4 %0,%%zmm3" : : "m" (raid_gfcauchypshufb[d][1][1]));
-			asm volatile ("vpshufb %zmm5,%zmm3,%zmm3");
-			asm volatile ("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
+			raid_asm("vbroadcasti32x4 %0,%%zmm6" : : "m" (raid_gfcauchypshufb[d][1][0]));
+			raid_asm("vpshufb %zmm4,%zmm6,%zmm6");
+			raid_asm("vbroadcasti32x4 %0,%%zmm3" : : "m" (raid_gfcauchypshufb[d][1][1]));
+			raid_asm("vpshufb %zmm5,%zmm3,%zmm3");
+			raid_asm("vpternlogq $0x96,%zmm3,%zmm6,%zmm2");
 		}
 
 store:
 		if (streaming) {
-			asm volatile ("vmovntdq %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovntdq %%zmm1,%0" : "=m" (v[nd + 1][i]));
-			asm volatile ("vmovntdq %%zmm2,%0" : "=m" (v[nd + 2][i]));
+			raid_asm("vmovntdq %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovntdq %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovntdq %%zmm2,%0" : "=m" (v[nd + 2][i]));
 		} else {
-			asm volatile ("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
-			asm volatile ("vmovdqa64 %%zmm2,%0" : "=m" (v[nd + 2][i]));
+			raid_asm("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovdqa64 %%zmm2,%0" : "=m" (v[nd + 2][i]));
 		}
 	}
 
@@ -478,106 +482,106 @@ static __always_inline void raid_genX_avx512bw(int nd, size_t size, void **vv, i
 	if (nd == 1) {
 		for (d = 0; d < np; ++d)
 			if (v[1 + d] != v[0])
-				memcpy(v[1 + d], v[0], size);
+				__builtin_memcpy(v[1 + d], v[0], size);
 		return;
 	}
 
 	raid_avx_begin();
 
-	asm volatile ("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
+	raid_asm("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile ("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
-		asm volatile ("vmovdqa64 %zmm0,%zmm1");
+		raid_asm("vmovdqa64 %0,%%zmm0" : : "m" (v[0][i]));
+		raid_asm("vmovdqa64 %zmm0,%zmm1");
 		if (np >= 3)
-			asm volatile ("vmovdqa64 %zmm0,%zmm2");
+			raid_asm("vmovdqa64 %zmm0,%zmm2");
 		if (np >= 4)
-			asm volatile ("vmovdqa64 %zmm0,%zmm3");
+			raid_asm("vmovdqa64 %zmm0,%zmm3");
 		if (np >= 5)
-			asm volatile ("vmovdqa64 %zmm0,%zmm4");
+			raid_asm("vmovdqa64 %zmm0,%zmm4");
 		if (np >= 6)
-			asm volatile ("vmovdqa64 %zmm0,%zmm5");
+			raid_asm("vmovdqa64 %zmm0,%zmm5");
 
 		for (d = 1; d < nd; ++d) {
-			asm volatile ("vmovdqa64 %0,%%zmm10" : : "m" (v[d][i]));
+			raid_asm("vmovdqa64 %0,%%zmm10" : : "m" (v[d][i]));
 
-			asm volatile ("vpxorq    %zmm10,%zmm0,%zmm0");
+			raid_asm("vpxorq    %zmm10,%zmm0,%zmm0");
 
-			asm volatile ("vpsrlw    $4,%zmm10,%zmm11");
-			asm volatile ("vpandq    %zmm31,%zmm10,%zmm10");
-			asm volatile ("vpandq    %zmm31,%zmm11,%zmm11");
+			raid_asm("vpsrlw    $4,%zmm10,%zmm11");
+			raid_asm("vpandq    %zmm31,%zmm10,%zmm10");
+			raid_asm("vpandq    %zmm31,%zmm11,%zmm11");
 
-			asm volatile ("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[d][0][0]));
-			asm volatile ("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[d][0][1]));
+			raid_asm("vbroadcasti32x4 %0,%%zmm12" : : "m" (raid_gfcauchypshufb[d][0][0]));
+			raid_asm("vbroadcasti32x4 %0,%%zmm13" : : "m" (raid_gfcauchypshufb[d][0][1]));
 			if (np >= 3) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[d][1][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[d][1][1]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (raid_gfcauchypshufb[d][1][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (raid_gfcauchypshufb[d][1][1]));
 			}
 			if (np >= 4) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[d][2][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[d][2][1]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm16" : : "m" (raid_gfcauchypshufb[d][2][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm17" : : "m" (raid_gfcauchypshufb[d][2][1]));
 			}
 			if (np >= 5) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[d][3][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[d][3][1]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm18" : : "m" (raid_gfcauchypshufb[d][3][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm19" : : "m" (raid_gfcauchypshufb[d][3][1]));
 			}
 			if (np >= 6) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[d][4][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[d][4][1]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm20" : : "m" (raid_gfcauchypshufb[d][4][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm21" : : "m" (raid_gfcauchypshufb[d][4][1]));
 			}
 
-			asm volatile ("vpshufb   %zmm10,%zmm12,%zmm12");
-			asm volatile ("vpshufb   %zmm11,%zmm13,%zmm13");
+			raid_asm("vpshufb   %zmm10,%zmm12,%zmm12");
+			raid_asm("vpshufb   %zmm11,%zmm13,%zmm13");
 			if (np >= 3) {
-				asm volatile ("vpshufb   %zmm10,%zmm14,%zmm14");
-				asm volatile ("vpshufb   %zmm11,%zmm15,%zmm15");
+				raid_asm("vpshufb   %zmm10,%zmm14,%zmm14");
+				raid_asm("vpshufb   %zmm11,%zmm15,%zmm15");
 			}
 			if (np >= 4) {
-				asm volatile ("vpshufb   %zmm10,%zmm16,%zmm16");
-				asm volatile ("vpshufb   %zmm11,%zmm17,%zmm17");
+				raid_asm("vpshufb   %zmm10,%zmm16,%zmm16");
+				raid_asm("vpshufb   %zmm11,%zmm17,%zmm17");
 			}
 			if (np >= 5) {
-				asm volatile ("vpshufb   %zmm10,%zmm18,%zmm18");
-				asm volatile ("vpshufb   %zmm11,%zmm19,%zmm19");
+				raid_asm("vpshufb   %zmm10,%zmm18,%zmm18");
+				raid_asm("vpshufb   %zmm11,%zmm19,%zmm19");
 			}
 			if (np >= 6) {
-				asm volatile ("vpshufb   %zmm10,%zmm20,%zmm20");
-				asm volatile ("vpshufb   %zmm11,%zmm21,%zmm21");
+				raid_asm("vpshufb   %zmm10,%zmm20,%zmm20");
+				raid_asm("vpshufb   %zmm11,%zmm21,%zmm21");
 			}
 
-			asm volatile ("vpternlogq $0x96,%zmm12,%zmm13,%zmm1");
+			raid_asm("vpternlogq $0x96,%zmm12,%zmm13,%zmm1");
 			if (np >= 3)
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm2");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm2");
 			if (np >= 4)
-				asm volatile ("vpternlogq $0x96,%zmm16,%zmm17,%zmm3");
+				raid_asm("vpternlogq $0x96,%zmm16,%zmm17,%zmm3");
 			if (np >= 5)
-				asm volatile ("vpternlogq $0x96,%zmm18,%zmm19,%zmm4");
+				raid_asm("vpternlogq $0x96,%zmm18,%zmm19,%zmm4");
 			if (np >= 6)
-				asm volatile ("vpternlogq $0x96,%zmm20,%zmm21,%zmm5");
+				raid_asm("vpternlogq $0x96,%zmm20,%zmm21,%zmm5");
 		}
 
 		if (streaming) {
-			asm volatile ("vmovntdq  %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovntdq  %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovntdq  %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovntdq  %%zmm1,%0" : "=m" (v[nd + 1][i]));
 			if (np >= 3)
-				asm volatile ("vmovntdq  %%zmm2,%0" : "=m" (v[nd + 2][i]));
+				raid_asm("vmovntdq  %%zmm2,%0" : "=m" (v[nd + 2][i]));
 			if (np >= 4)
-				asm volatile ("vmovntdq  %%zmm3,%0" : "=m" (v[nd + 3][i]));
+				raid_asm("vmovntdq  %%zmm3,%0" : "=m" (v[nd + 3][i]));
 			if (np >= 5)
-				asm volatile ("vmovntdq  %%zmm4,%0" : "=m" (v[nd + 4][i]));
+				raid_asm("vmovntdq  %%zmm4,%0" : "=m" (v[nd + 4][i]));
 			if (np >= 6)
-				asm volatile ("vmovntdq  %%zmm5,%0" : "=m" (v[nd + 5][i]));
+				raid_asm("vmovntdq  %%zmm5,%0" : "=m" (v[nd + 5][i]));
 		} else {
-			asm volatile ("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
-			asm volatile ("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
+			raid_asm("vmovdqa64 %%zmm0,%0" : "=m" (v[nd][i]));
+			raid_asm("vmovdqa64 %%zmm1,%0" : "=m" (v[nd + 1][i]));
 			if (np >= 3)
-				asm volatile ("vmovdqa64 %%zmm2,%0" : "=m" (v[nd + 2][i]));
+				raid_asm("vmovdqa64 %%zmm2,%0" : "=m" (v[nd + 2][i]));
 			if (np >= 4)
-				asm volatile ("vmovdqa64 %%zmm3,%0" : "=m" (v[nd + 3][i]));
+				raid_asm("vmovdqa64 %%zmm3,%0" : "=m" (v[nd + 3][i]));
 			if (np >= 5)
-				asm volatile ("vmovdqa64 %%zmm4,%0" : "=m" (v[nd + 4][i]));
+				raid_asm("vmovdqa64 %%zmm4,%0" : "=m" (v[nd + 4][i]));
 			if (np >= 6)
-				asm volatile ("vmovdqa64 %%zmm5,%0" : "=m" (v[nd + 5][i]));
+				raid_asm("vmovdqa64 %%zmm5,%0" : "=m" (v[nd + 5][i]));
 		}
 	}
 
@@ -685,99 +689,99 @@ static __always_inline void raid_recX_avx512bw(int nr, int has_p, int *id, int *
 	 *   zmm10/zmm11  syndrome 5 low/high
 	 */
 
-	asm volatile ("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
+	raid_asm("vpbroadcastb %0,%%zmm31" : : "m" (gfconst16.low4[0]));
 
 	for (i = 0; i < size; i += 64) {
 		/* start every selected syndrome from its stored parity block */
-		asm volatile ("vmovdqa64 %0,%%zmm0" : : "m" (p[0][i]));
+		raid_asm("vmovdqa64 %0,%%zmm0" : : "m" (p[0][i]));
 
 		if (nr >= 2)
-			asm volatile ("vmovdqa64 %0,%%zmm2" : : "m" (p[1][i]));
+			raid_asm("vmovdqa64 %0,%%zmm2" : : "m" (p[1][i]));
 
 		if (nr >= 3)
-			asm volatile ("vmovdqa64 %0,%%zmm4" : : "m" (p[2][i]));
+			raid_asm("vmovdqa64 %0,%%zmm4" : : "m" (p[2][i]));
 
 		if (nr >= 4)
-			asm volatile ("vmovdqa64 %0,%%zmm6" : : "m" (p[3][i]));
+			raid_asm("vmovdqa64 %0,%%zmm6" : : "m" (p[3][i]));
 
 		if (nr >= 5)
-			asm volatile ("vmovdqa64 %0,%%zmm8" : : "m" (p[4][i]));
+			raid_asm("vmovdqa64 %0,%%zmm8" : : "m" (p[4][i]));
 
 		if (nr >= 6)
-			asm volatile ("vmovdqa64 %0,%%zmm10" : : "m" (p[5][i]));
+			raid_asm("vmovdqa64 %0,%%zmm10" : : "m" (p[5][i]));
 
 		/* add all surviving data contributions in one source scan */
 		for (s = 0; s < ns; ++s) {
 			const uint8_t **t = S[s];
 
-			asm volatile ("vmovdqa64 %0,%%zmm12" : : "m" (src[s][i]));
+			raid_asm("vmovdqa64 %0,%%zmm12" : : "m" (src[s][i]));
 
 			/*
 			 * P has coefficient 1 for every data disk.
 			 * XOR the original source before splitting it.
 			 */
 			if (has_p) {
-				asm volatile ("vpxorq %zmm12,%zmm0,%zmm0");
+				raid_asm("vpxorq %zmm12,%zmm0,%zmm0");
 
-				asm volatile ("vpsrlw $4,%zmm12,%zmm13");
-				asm volatile ("vpandq %zmm31,%zmm12,%zmm12");
-				asm volatile ("vpandq %zmm31,%zmm13,%zmm13");
+				raid_asm("vpsrlw $4,%zmm12,%zmm13");
+				raid_asm("vpandq %zmm31,%zmm12,%zmm12");
+				raid_asm("vpandq %zmm31,%zmm13,%zmm13");
 			} else {
-				asm volatile ("vpsrlw $4,%zmm12,%zmm13");
-				asm volatile ("vpandq %zmm31,%zmm12,%zmm12");
-				asm volatile ("vpandq %zmm31,%zmm13,%zmm13");
+				raid_asm("vpsrlw $4,%zmm12,%zmm13");
+				raid_asm("vpandq %zmm31,%zmm12,%zmm12");
+				raid_asm("vpandq %zmm31,%zmm13,%zmm13");
 
 				/* syndrome 0 */
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[0][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[0][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm0");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[0][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[0][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm0");
 			}
 
 			/* syndrome 1 */
 			if (nr >= 2) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[1][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[1][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm2");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[1][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[1][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm2");
 			}
 
 			/* syndrome 2 */
 			if (nr >= 3) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[2][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[2][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm4");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[2][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[2][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm4");
 			}
 
 			/* syndrome 3 */
 			if (nr >= 4) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[3][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[3][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm6");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[3][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[3][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm6");
 			}
 
 			/* syndrome 4 */
 			if (nr >= 5) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[4][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[4][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm8");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[4][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[4][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm8");
 			}
 
 			/* syndrome 5 */
 			if (nr >= 6) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[5][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[5][16]));
-				asm volatile ("vpshufb %zmm12,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm13,%zmm15,%zmm15");
-				asm volatile ("vpternlogq $0x96,%zmm14,%zmm15,%zmm10");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[5][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[5][16]));
+				raid_asm("vpshufb %zmm12,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm13,%zmm15,%zmm15");
+				raid_asm("vpternlogq $0x96,%zmm14,%zmm15,%zmm10");
 			}
 		}
 
@@ -786,41 +790,41 @@ static __always_inline void raid_recX_avx512bw(int nr, int has_p, int *id, int *
 		 * destructively split into low/high nibbles.
 		 */
 		if (has_p)
-			asm volatile ("vmovdqa64 %zmm0,%zmm30");
+			raid_asm("vmovdqa64 %zmm0,%zmm30");
 
 		/* split every completed syndrome once into low/high nibbles */
-		asm volatile ("vpsrlw $4,%zmm0,%zmm1");
-		asm volatile ("vpandq %zmm31,%zmm0,%zmm0");
-		asm volatile ("vpandq %zmm31,%zmm1,%zmm1");
+		raid_asm("vpsrlw $4,%zmm0,%zmm1");
+		raid_asm("vpandq %zmm31,%zmm0,%zmm0");
+		raid_asm("vpandq %zmm31,%zmm1,%zmm1");
 
 		if (nr >= 2) {
-			asm volatile ("vpsrlw $4,%zmm2,%zmm3");
-			asm volatile ("vpandq %zmm31,%zmm2,%zmm2");
-			asm volatile ("vpandq %zmm31,%zmm3,%zmm3");
+			raid_asm("vpsrlw $4,%zmm2,%zmm3");
+			raid_asm("vpandq %zmm31,%zmm2,%zmm2");
+			raid_asm("vpandq %zmm31,%zmm3,%zmm3");
 		}
 
 		if (nr >= 3) {
-			asm volatile ("vpsrlw $4,%zmm4,%zmm5");
-			asm volatile ("vpandq %zmm31,%zmm4,%zmm4");
-			asm volatile ("vpandq %zmm31,%zmm5,%zmm5");
+			raid_asm("vpsrlw $4,%zmm4,%zmm5");
+			raid_asm("vpandq %zmm31,%zmm4,%zmm4");
+			raid_asm("vpandq %zmm31,%zmm5,%zmm5");
 		}
 
 		if (nr >= 4) {
-			asm volatile ("vpsrlw $4,%zmm6,%zmm7");
-			asm volatile ("vpandq %zmm31,%zmm6,%zmm6");
-			asm volatile ("vpandq %zmm31,%zmm7,%zmm7");
+			raid_asm("vpsrlw $4,%zmm6,%zmm7");
+			raid_asm("vpandq %zmm31,%zmm6,%zmm6");
+			raid_asm("vpandq %zmm31,%zmm7,%zmm7");
 		}
 
 		if (nr >= 5) {
-			asm volatile ("vpsrlw $4,%zmm8,%zmm9");
-			asm volatile ("vpandq %zmm31,%zmm8,%zmm8");
-			asm volatile ("vpandq %zmm31,%zmm9,%zmm9");
+			raid_asm("vpsrlw $4,%zmm8,%zmm9");
+			raid_asm("vpandq %zmm31,%zmm8,%zmm8");
+			raid_asm("vpandq %zmm31,%zmm9,%zmm9");
 		}
 
 		if (nr >= 6) {
-			asm volatile ("vpsrlw $4,%zmm10,%zmm11");
-			asm volatile ("vpandq %zmm31,%zmm10,%zmm10");
-			asm volatile ("vpandq %zmm31,%zmm11,%zmm11");
+			raid_asm("vpsrlw $4,%zmm10,%zmm11");
+			raid_asm("vpandq %zmm31,%zmm10,%zmm10");
+			raid_asm("vpandq %zmm31,%zmm11,%zmm11");
 		}
 
 		/*
@@ -845,58 +849,58 @@ static __always_inline void raid_recX_avx512bw(int nr, int has_p, int *id, int *
 			const uint8_t **t = R[j];
 
 			/* coefficient 0 initializes both accumulators */
-			asm volatile ("vbroadcasti32x4 %0,%%zmm12" : : "m" (t[0][0]));
-			asm volatile ("vbroadcasti32x4 %0,%%zmm13" : : "m" (t[0][16]));
-			asm volatile ("vpshufb %zmm0,%zmm12,%zmm12");
-			asm volatile ("vpshufb %zmm1,%zmm13,%zmm13");
+			raid_asm("vbroadcasti32x4 %0,%%zmm12" : : "m" (t[0][0]));
+			raid_asm("vbroadcasti32x4 %0,%%zmm13" : : "m" (t[0][16]));
+			raid_asm("vpshufb %zmm0,%zmm12,%zmm12");
+			raid_asm("vpshufb %zmm1,%zmm13,%zmm13");
 
 			if (nr >= 2) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[1][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[1][16]));
-				asm volatile ("vpshufb %zmm2,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm3,%zmm15,%zmm15");
-				asm volatile ("vpxorq %zmm14,%zmm12,%zmm12");
-				asm volatile ("vpxorq %zmm15,%zmm13,%zmm13");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[1][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[1][16]));
+				raid_asm("vpshufb %zmm2,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm3,%zmm15,%zmm15");
+				raid_asm("vpxorq %zmm14,%zmm12,%zmm12");
+				raid_asm("vpxorq %zmm15,%zmm13,%zmm13");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[2][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[2][16]));
-				asm volatile ("vpshufb %zmm4,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm5,%zmm15,%zmm15");
-				asm volatile ("vpxorq %zmm14,%zmm12,%zmm12");
-				asm volatile ("vpxorq %zmm15,%zmm13,%zmm13");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[2][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[2][16]));
+				raid_asm("vpshufb %zmm4,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm5,%zmm15,%zmm15");
+				raid_asm("vpxorq %zmm14,%zmm12,%zmm12");
+				raid_asm("vpxorq %zmm15,%zmm13,%zmm13");
 			}
 
 			if (nr >= 4) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[3][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[3][16]));
-				asm volatile ("vpshufb %zmm6,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm7,%zmm15,%zmm15");
-				asm volatile ("vpxorq %zmm14,%zmm12,%zmm12");
-				asm volatile ("vpxorq %zmm15,%zmm13,%zmm13");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[3][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[3][16]));
+				raid_asm("vpshufb %zmm6,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm7,%zmm15,%zmm15");
+				raid_asm("vpxorq %zmm14,%zmm12,%zmm12");
+				raid_asm("vpxorq %zmm15,%zmm13,%zmm13");
 			}
 
 			if (nr >= 5) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[4][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[4][16]));
-				asm volatile ("vpshufb %zmm8,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm9,%zmm15,%zmm15");
-				asm volatile ("vpxorq %zmm14,%zmm12,%zmm12");
-				asm volatile ("vpxorq %zmm15,%zmm13,%zmm13");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[4][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[4][16]));
+				raid_asm("vpshufb %zmm8,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm9,%zmm15,%zmm15");
+				raid_asm("vpxorq %zmm14,%zmm12,%zmm12");
+				raid_asm("vpxorq %zmm15,%zmm13,%zmm13");
 			}
 
 			if (nr >= 6) {
-				asm volatile ("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[5][0]));
-				asm volatile ("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[5][16]));
-				asm volatile ("vpshufb %zmm10,%zmm14,%zmm14");
-				asm volatile ("vpshufb %zmm11,%zmm15,%zmm15");
-				asm volatile ("vpxorq %zmm14,%zmm12,%zmm12");
-				asm volatile ("vpxorq %zmm15,%zmm13,%zmm13");
+				raid_asm("vbroadcasti32x4 %0,%%zmm14" : : "m" (t[5][0]));
+				raid_asm("vbroadcasti32x4 %0,%%zmm15" : : "m" (t[5][16]));
+				raid_asm("vpshufb %zmm10,%zmm14,%zmm14");
+				raid_asm("vpshufb %zmm11,%zmm15,%zmm15");
+				raid_asm("vpxorq %zmm14,%zmm12,%zmm12");
+				raid_asm("vpxorq %zmm15,%zmm13,%zmm13");
 			}
 
 			/* combine low/high products into the reconstructed block */
-			asm volatile ("vpxorq %zmm13,%zmm12,%zmm12");
+			raid_asm("vpxorq %zmm13,%zmm12,%zmm12");
 
 			/*
 			 * Remove the reconstructed block from Pdelta.
@@ -904,13 +908,13 @@ static __always_inline void raid_recX_avx512bw(int nr, int has_p, int *id, int *
 			 * missing data block.
 			 */
 			if (has_p)
-				asm volatile ("vpxorq %zmm12,%zmm30,%zmm30");
+				raid_asm("vpxorq %zmm12,%zmm30,%zmm30");
 
-			asm volatile ("vmovdqa64 %%zmm12,%0" : "=m" (pa[j][i]));
+			raid_asm("vmovdqa64 %%zmm12,%0" : "=m" (pa[j][i]));
 		}
 
 		if (has_p)
-			asm volatile ("vmovdqa64 %%zmm30,%0" : "=m" (pa[nr - 1][i]));
+			raid_asm("vmovdqa64 %%zmm30,%0" : "=m" (pa[nr - 1][i]));
 	}
 
 	raid_avx_end(0);
@@ -1044,3 +1048,6 @@ void raid_register_avx512(void)
 }
 
 #endif
+
+/* end the SIMD compiler settings opened by RAID_SIMD_START */
+RAID_SIMD_END

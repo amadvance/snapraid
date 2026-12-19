@@ -2,8 +2,12 @@
 // Copyright (C) 2026 Andrea Mazzoleni
 
 #include "internal.h"
-#include "gf.h"
 #include "cpu.h"
+
+/* reserve the SIMD registers for the hand-written assembly, up to RAID_SIMD_END */
+RAID_SIMD_START
+
+#include "simd.h"
 
 #ifdef CONFIG_NEON
 /*
@@ -24,7 +28,7 @@ static __always_inline void raid_gen1_neon_gen(int nd, size_t size, void **vv)
 	raid_neon_begin();
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile (
+		raid_asm(
 			"ldr q0, %0\n"
 			"ldr q1, %1\n"
 			"ldr q2, %2\n"
@@ -34,7 +38,7 @@ static __always_inline void raid_gen1_neon_gen(int nd, size_t size, void **vv)
 		);
 
 		for (d = 1; d <= l; ++d) {
-			asm volatile (
+			raid_asm(
 				"ldr q4, %0\n"
 				"ldr q5, %1\n"
 				"ldr q6, %2\n"
@@ -48,7 +52,7 @@ static __always_inline void raid_gen1_neon_gen(int nd, size_t size, void **vv)
 			);
 		}
 
-		asm volatile (
+		raid_asm(
 			"str q0, %0\n"
 			"str q1, %1\n"
 			"str q2, %2\n"
@@ -77,14 +81,14 @@ static __always_inline void raid_gen2_neon_gen(int nd, size_t size, void **vv, i
 
 	raid_neon_begin();
 
-	asm volatile (
+	raid_asm(
 		"ldr q29, %0\n"
 		:
 		: "m" (gfconst16.poly)
 	);
 
 	for (i = 0; i < size; i += 32) {
-		asm volatile (
+		raid_asm(
 			"ldr q0, %0\n"
 			"ldr q1, %1\n"
 			"mov v2.16b, v0.16b\n"
@@ -96,12 +100,12 @@ static __always_inline void raid_gen2_neon_gen(int nd, size_t size, void **vv, i
 		for (d = l - 1; d >= 0; --d) {
 			if (generator == 3) {
 				/* v14-v15 are otherwise unused and preserve Q across the AES xtime */
-				asm volatile (
+				raid_asm(
 					"mov v14.16b, v2.16b\n"
 					"mov v15.16b, v3.16b\n"
 				);
 			}
-			asm volatile (
+			raid_asm(
 				/* double Q0-Q1 */
 				"sshr v16.16b, v2.16b, #7\n"
 				"shl v2.16b, v2.16b, #1\n"
@@ -124,14 +128,14 @@ static __always_inline void raid_gen2_neon_gen(int nd, size_t size, void **vv, i
 				: "m" (v[d][i]), "m" (v[d][i + 16])
 			);
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"eor v2.16b, v2.16b, v14.16b\n"
 					"eor v3.16b, v3.16b, v15.16b\n"
 				);
 			}
 		}
 
-		asm volatile (
+		raid_asm(
 			"str q0, %0\n"
 			"str q1, %1\n"
 			"str q2, %2\n"
@@ -163,7 +167,7 @@ static __always_inline void raid_genz_neon_gen(int nd, size_t size, void **vv)
 
 	raid_neon_begin();
 
-	asm volatile (
+	raid_asm(
 		"ldr q29, %0\n"
 		"ldr q30, %1\n"
 		:
@@ -171,7 +175,7 @@ static __always_inline void raid_genz_neon_gen(int nd, size_t size, void **vv)
 	);
 
 	for (i = 0; i < size; i += 32) {
-		asm volatile (
+		raid_asm(
 			"ldr q0, %0\n"
 			"ldr q1, %1\n"
 			"mov v2.16b, v0.16b\n"
@@ -183,7 +187,7 @@ static __always_inline void raid_genz_neon_gen(int nd, size_t size, void **vv)
 		);
 
 		for (d = l - 1; d >= 0; --d) {
-			asm volatile (
+			raid_asm(
 				/* double Q0-Q1 */
 				"sshr v16.16b, v2.16b, #7\n"
 				"shl v2.16b, v2.16b, #1\n"
@@ -222,7 +226,7 @@ static __always_inline void raid_genz_neon_gen(int nd, size_t size, void **vv)
 			);
 		}
 
-		asm volatile (
+		raid_asm(
 			"str q0, %0\n"
 			"str q1, %1\n"
 			"str q2, %2\n"
@@ -253,14 +257,14 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 	if (l == 0) {
 		for (d = 0; d < np; ++d)
 			if (v[1 + d] != v[0])
-				memcpy(v[1 + d], v[0], size);
+				__builtin_memcpy(v[1 + d], v[0], size);
 		return;
 	}
 
 	raid_neon_begin();
 
 	/* generic case with at least two data disks */
-	asm volatile (
+	raid_asm(
 		"ldr q29, %0\n"
 		"movi v28.16b, #0x0f\n"
 		:
@@ -269,7 +273,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 
 	for (i = 0; i < size; i += 32) {
 		/* last disk without the generator multiplication */
-		asm volatile (
+		raid_asm(
 			"ldr q0, %0\n"
 			"ldr q1, %1\n"
 			"mov v2.16b, v0.16b\n"
@@ -279,7 +283,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 		);
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"ushr v17.16b, v0.16b, #4\n"
 				"and v16.16b, v0.16b, v28.16b\n"
 				"and v17.16b, v17.16b, v28.16b\n"
@@ -289,7 +293,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 				"and v19.16b, v19.16b, v28.16b\n"
 			);
 
-			asm volatile (
+			raid_asm(
 				"ld1 {v22.16b}, [%0]\n"
 				"ld1 {v23.16b}, [%1]\n"
 				"tbl v4.16b, {v22.16b}, v16.16b\n"
@@ -305,7 +309,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 			);
 		}
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"ld1 {v22.16b}, [%0]\n"
 				"ld1 {v23.16b}, [%1]\n"
 				"tbl v6.16b, {v22.16b}, v16.16b\n"
@@ -321,7 +325,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 			);
 		}
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"ld1 {v22.16b}, [%0]\n"
 				"ld1 {v23.16b}, [%1]\n"
 				"tbl v8.16b, {v22.16b}, v16.16b\n"
@@ -337,7 +341,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 			);
 		}
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"ld1 {v22.16b}, [%0]\n"
 				"ld1 {v23.16b}, [%1]\n"
 				"tbl v10.16b, {v22.16b}, v16.16b\n"
@@ -356,12 +360,12 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 		/* intermediate disks */
 		for (d = l - 1; d > 0; --d) {
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"mov v14.16b, v2.16b\n"
 					"mov v15.16b, v3.16b\n"
 				);
 			}
-			asm volatile (
+			raid_asm(
 				/* double Q0-Q1 */
 				"sshr v20.16b, v2.16b, #7\n"
 				"shl v2.16b, v2.16b, #1\n"
@@ -384,14 +388,14 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 				: "m" (v[d][i]), "m" (v[d][i + 16])
 			);
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"eor v2.16b, v2.16b, v14.16b\n"
 					"eor v3.16b, v3.16b, v15.16b\n"
 				);
 			}
 
 			if (np >= 3) {
-				asm volatile (
+				raid_asm(
 					"ushr v17.16b, v12.16b, #4\n"
 					"and v16.16b, v12.16b, v28.16b\n"
 					"and v17.16b, v17.16b, v28.16b\n"
@@ -401,7 +405,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 					"and v19.16b, v19.16b, v28.16b\n"
 				);
 
-				asm volatile (
+				raid_asm(
 					"ld1 {v22.16b}, [%0]\n"
 					"ld1 {v23.16b}, [%1]\n"
 					"tbl v20.16b, {v22.16b}, v16.16b\n"
@@ -419,7 +423,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 				);
 			}
 			if (np >= 4) {
-				asm volatile (
+				raid_asm(
 					"ld1 {v22.16b}, [%0]\n"
 					"ld1 {v23.16b}, [%1]\n"
 					"tbl v20.16b, {v22.16b}, v16.16b\n"
@@ -437,7 +441,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 				);
 			}
 			if (np >= 5) {
-				asm volatile (
+				raid_asm(
 					"ld1 {v22.16b}, [%0]\n"
 					"ld1 {v23.16b}, [%1]\n"
 					"tbl v20.16b, {v22.16b}, v16.16b\n"
@@ -455,7 +459,7 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 				);
 			}
 			if (np >= 6) {
-				asm volatile (
+				raid_asm(
 					"ld1 {v22.16b}, [%0]\n"
 					"ld1 {v23.16b}, [%1]\n"
 					"tbl v20.16b, {v22.16b}, v16.16b\n"
@@ -476,12 +480,12 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 
 		/* first disk with all coefficients at 1 */
 		if (generator == 3) {
-			asm volatile (
+			raid_asm(
 				"mov v14.16b, v2.16b\n"
 				"mov v15.16b, v3.16b\n"
 			);
 		}
-		asm volatile (
+		raid_asm(
 			/* double Q0-Q1 */
 			"sshr v20.16b, v2.16b, #7\n"
 			"shl v2.16b, v2.16b, #1\n"
@@ -504,38 +508,38 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 			: "m" (v[0][i]), "m" (v[0][i + 16])
 		);
 		if (generator == 3) {
-			asm volatile (
+			raid_asm(
 				"eor v2.16b, v2.16b, v14.16b\n"
 				"eor v3.16b, v3.16b, v15.16b\n"
 			);
 		}
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"eor v4.16b, v4.16b, v12.16b\n"
 				"eor v5.16b, v5.16b, v13.16b\n"
 			);
 		}
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"eor v6.16b, v6.16b, v12.16b\n"
 				"eor v7.16b, v7.16b, v13.16b\n"
 			);
 		}
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"eor v8.16b, v8.16b, v12.16b\n"
 				"eor v9.16b, v9.16b, v13.16b\n"
 			);
 		}
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"eor v10.16b, v10.16b, v12.16b\n"
 				"eor v11.16b, v11.16b, v13.16b\n"
 			);
 		}
 
-		asm volatile (
+		raid_asm(
 			"str q0, %0\n"
 			"str q1, %1\n"
 			"str q2, %2\n"
@@ -545,28 +549,28 @@ static __always_inline void raid_genX_neon(int nd, size_t size, void **vv, int n
 		);
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"str q4, %0\n"
 				"str q5, %1\n"
 				: "=m" (v[nd + 2][i]), "=m" (v[nd + 2][i + 16])
 			);
 		}
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"str q6, %0\n"
 				"str q7, %1\n"
 				: "=m" (v[nd + 3][i]), "=m" (v[nd + 3][i + 16])
 			);
 		}
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"str q8, %0\n"
 				"str q9, %1\n"
 				: "=m" (v[nd + 4][i]), "=m" (v[nd + 4][i + 16])
 			);
 		}
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"str q10, %0\n"
 				"str q11, %1\n"
 				: "=m" (v[nd + 5][i]), "=m" (v[nd + 5][i + 16])
@@ -646,20 +650,20 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 
 	raid_neon_begin();
 
-	asm volatile ("movi v31.16b, #0x0f");
+	raid_asm("movi v31.16b, #0x0f");
 
 	for (i = 0; i < size; i += 64) {
 		/* start all selected syndromes from the stored parity */
-		asm volatile ("ldr q0, %0" : : "m" (p[0][i]));
-		asm volatile ("ldr q1, %0" : : "m" (p[0][i + 16]));
-		asm volatile ("ldr q2, %0" : : "m" (p[0][i + 32]));
-		asm volatile ("ldr q3, %0" : : "m" (p[0][i + 48]));
+		raid_asm("ldr q0, %0" : : "m" (p[0][i]));
+		raid_asm("ldr q1, %0" : : "m" (p[0][i + 16]));
+		raid_asm("ldr q2, %0" : : "m" (p[0][i + 32]));
+		raid_asm("ldr q3, %0" : : "m" (p[0][i + 48]));
 
 		if (nr >= 2) {
-			asm volatile ("ldr q4, %0" : : "m" (p[1][i]));
-			asm volatile ("ldr q5, %0" : : "m" (p[1][i + 16]));
-			asm volatile ("ldr q6, %0" : : "m" (p[1][i + 32]));
-			asm volatile ("ldr q7, %0" : : "m" (p[1][i + 48]));
+			raid_asm("ldr q4, %0" : : "m" (p[1][i]));
+			raid_asm("ldr q5, %0" : : "m" (p[1][i + 16]));
+			raid_asm("ldr q6, %0" : : "m" (p[1][i + 32]));
+			raid_asm("ldr q7, %0" : : "m" (p[1][i + 48]));
 		}
 
 		/*
@@ -670,107 +674,107 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 		for (s = 0; s < ns; ++s) {
 			const uint8_t **t = S[s];
 
-			asm volatile ("ldr q8, %0" : : "m" (src[s][i]));
-			asm volatile ("ldr q9, %0" : : "m" (src[s][i + 16]));
-			asm volatile ("ldr q10, %0" : : "m" (src[s][i + 32]));
-			asm volatile ("ldr q11, %0" : : "m" (src[s][i + 48]));
+			raid_asm("ldr q8, %0" : : "m" (src[s][i]));
+			raid_asm("ldr q9, %0" : : "m" (src[s][i + 16]));
+			raid_asm("ldr q10, %0" : : "m" (src[s][i + 32]));
+			raid_asm("ldr q11, %0" : : "m" (src[s][i + 48]));
 
 			/*
 			 * P has coefficient 1. Use the original source before
 			 * destructively splitting it into nibbles.
 			 */
 			if (has_p) {
-				asm volatile ("eor v0.16b, v0.16b, v8.16b");
-				asm volatile ("eor v1.16b, v1.16b, v9.16b");
-				asm volatile ("eor v2.16b, v2.16b, v10.16b");
-				asm volatile ("eor v3.16b, v3.16b, v11.16b");
+				raid_asm("eor v0.16b, v0.16b, v8.16b");
+				raid_asm("eor v1.16b, v1.16b, v9.16b");
+				raid_asm("eor v2.16b, v2.16b, v10.16b");
+				raid_asm("eor v3.16b, v3.16b, v11.16b");
 
 				/* split the source lanes */
-				asm volatile ("ushr v12.16b, v8.16b, #4");
-				asm volatile ("ushr v13.16b, v9.16b, #4");
-				asm volatile ("ushr v14.16b, v10.16b, #4");
-				asm volatile ("ushr v15.16b, v11.16b, #4");
-				asm volatile ("and v8.16b, v8.16b, v31.16b");
-				asm volatile ("and v9.16b, v9.16b, v31.16b");
-				asm volatile ("and v10.16b, v10.16b, v31.16b");
-				asm volatile ("and v11.16b, v11.16b, v31.16b");
-				asm volatile ("and v12.16b, v12.16b, v31.16b");
-				asm volatile ("and v13.16b, v13.16b, v31.16b");
-				asm volatile ("and v14.16b, v14.16b, v31.16b");
-				asm volatile ("and v15.16b, v15.16b, v31.16b");
+				raid_asm("ushr v12.16b, v8.16b, #4");
+				raid_asm("ushr v13.16b, v9.16b, #4");
+				raid_asm("ushr v14.16b, v10.16b, #4");
+				raid_asm("ushr v15.16b, v11.16b, #4");
+				raid_asm("and v8.16b, v8.16b, v31.16b");
+				raid_asm("and v9.16b, v9.16b, v31.16b");
+				raid_asm("and v10.16b, v10.16b, v31.16b");
+				raid_asm("and v11.16b, v11.16b, v31.16b");
+				raid_asm("and v12.16b, v12.16b, v31.16b");
+				raid_asm("and v13.16b, v13.16b, v31.16b");
+				raid_asm("and v14.16b, v14.16b, v31.16b");
+				raid_asm("and v15.16b, v15.16b, v31.16b");
 			} else {
 				/* split the source lanes */
-				asm volatile ("ushr v12.16b, v8.16b, #4");
-				asm volatile ("ushr v13.16b, v9.16b, #4");
-				asm volatile ("ushr v14.16b, v10.16b, #4");
-				asm volatile ("ushr v15.16b, v11.16b, #4");
-				asm volatile ("and v8.16b, v8.16b, v31.16b");
-				asm volatile ("and v9.16b, v9.16b, v31.16b");
-				asm volatile ("and v10.16b, v10.16b, v31.16b");
-				asm volatile ("and v11.16b, v11.16b, v31.16b");
-				asm volatile ("and v12.16b, v12.16b, v31.16b");
-				asm volatile ("and v13.16b, v13.16b, v31.16b");
-				asm volatile ("and v14.16b, v14.16b, v31.16b");
-				asm volatile ("and v15.16b, v15.16b, v31.16b");
+				raid_asm("ushr v12.16b, v8.16b, #4");
+				raid_asm("ushr v13.16b, v9.16b, #4");
+				raid_asm("ushr v14.16b, v10.16b, #4");
+				raid_asm("ushr v15.16b, v11.16b, #4");
+				raid_asm("and v8.16b, v8.16b, v31.16b");
+				raid_asm("and v9.16b, v9.16b, v31.16b");
+				raid_asm("and v10.16b, v10.16b, v31.16b");
+				raid_asm("and v11.16b, v11.16b, v31.16b");
+				raid_asm("and v12.16b, v12.16b, v31.16b");
+				raid_asm("and v13.16b, v13.16b, v31.16b");
+				raid_asm("and v14.16b, v14.16b, v31.16b");
+				raid_asm("and v15.16b, v15.16b, v31.16b");
 
 				/* syndrome 0 */
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
 
-				asm volatile ("tbl v16.16b, {v24.16b}, v8.16b");
-				asm volatile ("tbl v17.16b, {v24.16b}, v9.16b");
-				asm volatile ("tbl v18.16b, {v24.16b}, v10.16b");
-				asm volatile ("tbl v19.16b, {v24.16b}, v11.16b");
+				raid_asm("tbl v16.16b, {v24.16b}, v8.16b");
+				raid_asm("tbl v17.16b, {v24.16b}, v9.16b");
+				raid_asm("tbl v18.16b, {v24.16b}, v10.16b");
+				raid_asm("tbl v19.16b, {v24.16b}, v11.16b");
 
-				asm volatile ("tbl v20.16b, {v25.16b}, v12.16b");
-				asm volatile ("tbl v21.16b, {v25.16b}, v13.16b");
-				asm volatile ("tbl v22.16b, {v25.16b}, v14.16b");
-				asm volatile ("tbl v23.16b, {v25.16b}, v15.16b");
+				raid_asm("tbl v20.16b, {v25.16b}, v12.16b");
+				raid_asm("tbl v21.16b, {v25.16b}, v13.16b");
+				raid_asm("tbl v22.16b, {v25.16b}, v14.16b");
+				raid_asm("tbl v23.16b, {v25.16b}, v15.16b");
 
-				asm volatile ("eor v16.16b, v16.16b, v20.16b");
-				asm volatile ("eor v17.16b, v17.16b, v21.16b");
-				asm volatile ("eor v18.16b, v18.16b, v22.16b");
-				asm volatile ("eor v19.16b, v19.16b, v23.16b");
+				raid_asm("eor v16.16b, v16.16b, v20.16b");
+				raid_asm("eor v17.16b, v17.16b, v21.16b");
+				raid_asm("eor v18.16b, v18.16b, v22.16b");
+				raid_asm("eor v19.16b, v19.16b, v23.16b");
 
-				asm volatile ("eor v0.16b, v0.16b, v16.16b");
-				asm volatile ("eor v1.16b, v1.16b, v17.16b");
-				asm volatile ("eor v2.16b, v2.16b, v18.16b");
-				asm volatile ("eor v3.16b, v3.16b, v19.16b");
+				raid_asm("eor v0.16b, v0.16b, v16.16b");
+				raid_asm("eor v1.16b, v1.16b, v17.16b");
+				raid_asm("eor v2.16b, v2.16b, v18.16b");
+				raid_asm("eor v3.16b, v3.16b, v19.16b");
 			}
 
 			/* syndrome 1 */
 			if (nr >= 2) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
 
-				asm volatile ("tbl v16.16b, {v24.16b}, v8.16b");
-				asm volatile ("tbl v17.16b, {v24.16b}, v9.16b");
-				asm volatile ("tbl v18.16b, {v24.16b}, v10.16b");
-				asm volatile ("tbl v19.16b, {v24.16b}, v11.16b");
+				raid_asm("tbl v16.16b, {v24.16b}, v8.16b");
+				raid_asm("tbl v17.16b, {v24.16b}, v9.16b");
+				raid_asm("tbl v18.16b, {v24.16b}, v10.16b");
+				raid_asm("tbl v19.16b, {v24.16b}, v11.16b");
 
-				asm volatile ("tbl v20.16b, {v25.16b}, v12.16b");
-				asm volatile ("tbl v21.16b, {v25.16b}, v13.16b");
-				asm volatile ("tbl v22.16b, {v25.16b}, v14.16b");
-				asm volatile ("tbl v23.16b, {v25.16b}, v15.16b");
+				raid_asm("tbl v20.16b, {v25.16b}, v12.16b");
+				raid_asm("tbl v21.16b, {v25.16b}, v13.16b");
+				raid_asm("tbl v22.16b, {v25.16b}, v14.16b");
+				raid_asm("tbl v23.16b, {v25.16b}, v15.16b");
 
-				asm volatile ("eor v16.16b, v16.16b, v20.16b");
-				asm volatile ("eor v17.16b, v17.16b, v21.16b");
-				asm volatile ("eor v18.16b, v18.16b, v22.16b");
-				asm volatile ("eor v19.16b, v19.16b, v23.16b");
+				raid_asm("eor v16.16b, v16.16b, v20.16b");
+				raid_asm("eor v17.16b, v17.16b, v21.16b");
+				raid_asm("eor v18.16b, v18.16b, v22.16b");
+				raid_asm("eor v19.16b, v19.16b, v23.16b");
 
-				asm volatile ("eor v4.16b, v4.16b, v16.16b");
-				asm volatile ("eor v5.16b, v5.16b, v17.16b");
-				asm volatile ("eor v6.16b, v6.16b, v18.16b");
-				asm volatile ("eor v7.16b, v7.16b, v19.16b");
+				raid_asm("eor v4.16b, v4.16b, v16.16b");
+				raid_asm("eor v5.16b, v5.16b, v17.16b");
+				raid_asm("eor v6.16b, v6.16b, v18.16b");
+				raid_asm("eor v7.16b, v7.16b, v19.16b");
 			}
 		}
 
 		/* preserve raw P delta in v16..v19 before splitting syndrome 0 */
 		if (has_p) {
-			asm volatile ("mov v16.16b, v0.16b");
-			asm volatile ("mov v17.16b, v1.16b");
-			asm volatile ("mov v18.16b, v2.16b");
-			asm volatile ("mov v19.16b, v3.16b");
+			raid_asm("mov v16.16b, v0.16b");
+			raid_asm("mov v17.16b, v1.16b");
+			raid_asm("mov v18.16b, v2.16b");
+			raid_asm("mov v19.16b, v3.16b");
 		}
 
 		/*
@@ -786,32 +790,32 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 		 *     v4..v7    low nibbles (lanes 0..3)
 		 *     v12..v15  high nibbles (lanes 0..3)
 		 */
-		asm volatile ("ushr v8.16b, v0.16b, #4");
-		asm volatile ("ushr v9.16b, v1.16b, #4");
-		asm volatile ("ushr v10.16b, v2.16b, #4");
-		asm volatile ("ushr v11.16b, v3.16b, #4");
-		asm volatile ("and v0.16b, v0.16b, v31.16b");
-		asm volatile ("and v1.16b, v1.16b, v31.16b");
-		asm volatile ("and v2.16b, v2.16b, v31.16b");
-		asm volatile ("and v3.16b, v3.16b, v31.16b");
-		asm volatile ("and v8.16b, v8.16b, v31.16b");
-		asm volatile ("and v9.16b, v9.16b, v31.16b");
-		asm volatile ("and v10.16b, v10.16b, v31.16b");
-		asm volatile ("and v11.16b, v11.16b, v31.16b");
+		raid_asm("ushr v8.16b, v0.16b, #4");
+		raid_asm("ushr v9.16b, v1.16b, #4");
+		raid_asm("ushr v10.16b, v2.16b, #4");
+		raid_asm("ushr v11.16b, v3.16b, #4");
+		raid_asm("and v0.16b, v0.16b, v31.16b");
+		raid_asm("and v1.16b, v1.16b, v31.16b");
+		raid_asm("and v2.16b, v2.16b, v31.16b");
+		raid_asm("and v3.16b, v3.16b, v31.16b");
+		raid_asm("and v8.16b, v8.16b, v31.16b");
+		raid_asm("and v9.16b, v9.16b, v31.16b");
+		raid_asm("and v10.16b, v10.16b, v31.16b");
+		raid_asm("and v11.16b, v11.16b, v31.16b");
 
 		if (nr >= 2) {
-			asm volatile ("ushr v12.16b, v4.16b, #4");
-			asm volatile ("ushr v13.16b, v5.16b, #4");
-			asm volatile ("ushr v14.16b, v6.16b, #4");
-			asm volatile ("ushr v15.16b, v7.16b, #4");
-			asm volatile ("and v4.16b, v4.16b, v31.16b");
-			asm volatile ("and v5.16b, v5.16b, v31.16b");
-			asm volatile ("and v6.16b, v6.16b, v31.16b");
-			asm volatile ("and v7.16b, v7.16b, v31.16b");
-			asm volatile ("and v12.16b, v12.16b, v31.16b");
-			asm volatile ("and v13.16b, v13.16b, v31.16b");
-			asm volatile ("and v14.16b, v14.16b, v31.16b");
-			asm volatile ("and v15.16b, v15.16b, v31.16b");
+			raid_asm("ushr v12.16b, v4.16b, #4");
+			raid_asm("ushr v13.16b, v5.16b, #4");
+			raid_asm("ushr v14.16b, v6.16b, #4");
+			raid_asm("ushr v15.16b, v7.16b, #4");
+			raid_asm("and v4.16b, v4.16b, v31.16b");
+			raid_asm("and v5.16b, v5.16b, v31.16b");
+			raid_asm("and v6.16b, v6.16b, v31.16b");
+			raid_asm("and v7.16b, v7.16b, v31.16b");
+			raid_asm("and v12.16b, v12.16b, v31.16b");
+			raid_asm("and v13.16b, v13.16b, v31.16b");
+			raid_asm("and v14.16b, v14.16b, v31.16b");
+			raid_asm("and v15.16b, v15.16b, v31.16b");
 		}
 
 		/*
@@ -828,51 +832,51 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 			 * First coefficient.
 			 * Initialize output accumulators from low-nibble products.
 			 */
-			asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
-			asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
+			raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
+			raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
 
-			asm volatile ("tbl v26.16b, {v24.16b}, v0.16b");
-			asm volatile ("tbl v27.16b, {v24.16b}, v1.16b");
-			asm volatile ("tbl v28.16b, {v24.16b}, v2.16b");
-			asm volatile ("tbl v29.16b, {v24.16b}, v3.16b");
+			raid_asm("tbl v26.16b, {v24.16b}, v0.16b");
+			raid_asm("tbl v27.16b, {v24.16b}, v1.16b");
+			raid_asm("tbl v28.16b, {v24.16b}, v2.16b");
+			raid_asm("tbl v29.16b, {v24.16b}, v3.16b");
 
-			asm volatile ("tbl v20.16b, {v25.16b}, v8.16b");
-			asm volatile ("tbl v21.16b, {v25.16b}, v9.16b");
-			asm volatile ("tbl v22.16b, {v25.16b}, v10.16b");
-			asm volatile ("tbl v23.16b, {v25.16b}, v11.16b");
+			raid_asm("tbl v20.16b, {v25.16b}, v8.16b");
+			raid_asm("tbl v21.16b, {v25.16b}, v9.16b");
+			raid_asm("tbl v22.16b, {v25.16b}, v10.16b");
+			raid_asm("tbl v23.16b, {v25.16b}, v11.16b");
 
-			asm volatile ("eor v26.16b, v26.16b, v20.16b");
-			asm volatile ("eor v27.16b, v27.16b, v21.16b");
-			asm volatile ("eor v28.16b, v28.16b, v22.16b");
-			asm volatile ("eor v29.16b, v29.16b, v23.16b");
+			raid_asm("eor v26.16b, v26.16b, v20.16b");
+			raid_asm("eor v27.16b, v27.16b, v21.16b");
+			raid_asm("eor v28.16b, v28.16b, v22.16b");
+			raid_asm("eor v29.16b, v29.16b, v23.16b");
 
 			/* second coefficient */
 			if (nr >= 2) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
 
-				asm volatile ("tbl v20.16b, {v24.16b}, v4.16b");
-				asm volatile ("tbl v21.16b, {v24.16b}, v5.16b");
-				asm volatile ("tbl v22.16b, {v24.16b}, v6.16b");
-				asm volatile ("tbl v23.16b, {v24.16b}, v7.16b");
+				raid_asm("tbl v20.16b, {v24.16b}, v4.16b");
+				raid_asm("tbl v21.16b, {v24.16b}, v5.16b");
+				raid_asm("tbl v22.16b, {v24.16b}, v6.16b");
+				raid_asm("tbl v23.16b, {v24.16b}, v7.16b");
 
-				asm volatile ("eor v26.16b, v26.16b, v20.16b");
-				asm volatile ("eor v27.16b, v27.16b, v21.16b");
-				asm volatile ("eor v28.16b, v28.16b, v22.16b");
-				asm volatile ("eor v29.16b, v29.16b, v23.16b");
+				raid_asm("eor v26.16b, v26.16b, v20.16b");
+				raid_asm("eor v27.16b, v27.16b, v21.16b");
+				raid_asm("eor v28.16b, v28.16b, v22.16b");
+				raid_asm("eor v29.16b, v29.16b, v23.16b");
 
-				asm volatile ("tbl v20.16b, {v25.16b}, v12.16b");
-				asm volatile ("tbl v21.16b, {v25.16b}, v13.16b");
-				asm volatile ("tbl v22.16b, {v25.16b}, v14.16b");
-				asm volatile ("tbl v23.16b, {v25.16b}, v15.16b");
+				raid_asm("tbl v20.16b, {v25.16b}, v12.16b");
+				raid_asm("tbl v21.16b, {v25.16b}, v13.16b");
+				raid_asm("tbl v22.16b, {v25.16b}, v14.16b");
+				raid_asm("tbl v23.16b, {v25.16b}, v15.16b");
 
-				asm volatile ("eor v26.16b, v26.16b, v20.16b");
-				asm volatile ("eor v27.16b, v27.16b, v21.16b");
-				asm volatile ("eor v28.16b, v28.16b, v22.16b");
-				asm volatile ("eor v29.16b, v29.16b, v23.16b");
+				raid_asm("eor v26.16b, v26.16b, v20.16b");
+				raid_asm("eor v27.16b, v27.16b, v21.16b");
+				raid_asm("eor v28.16b, v28.16b, v22.16b");
+				raid_asm("eor v29.16b, v29.16b, v23.16b");
 			}
 
-			asm volatile (
+			raid_asm(
 				"str q26, %0\n"
 				"str q27, %1\n"
 				"str q28, %2\n"
@@ -885,7 +889,7 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 		/* derive the final missing block from raw P delta when P is available */
 		if (has_p) {
 			if (nr >= 2) {
-				asm volatile (
+				raid_asm(
 					"ldr q20, %4\n"
 					"ldr q21, %5\n"
 					"ldr q22, %6\n"
@@ -904,7 +908,7 @@ static __always_inline void raid_recX_neon_12(int nr, int has_p, int *id, int *i
 					"m" (pa[0][i + 32]), "m" (pa[0][i + 48])
 				);
 			} else {
-				asm volatile (
+				raid_asm(
 					"str q16, %0\n"
 					"str q17, %1\n"
 					"str q18, %2\n"
@@ -993,35 +997,35 @@ static __always_inline void raid_recX_neon(int nr, int has_p, int *id, int *ip, 
 		 * V31 is reused during reconstruction, so reload the nibble mask
 		 * at the beginning of every iteration.
 		 */
-		asm volatile ("movi v31.16b, #0x0f");
+		raid_asm("movi v31.16b, #0x0f");
 
 		/* start all selected syndromes from the stored parity */
-		asm volatile ("ldr q0, %0" : : "m" (p[0][i]));
-		asm volatile ("ldr q1, %0" : : "m" (p[0][i + 16]));
+		raid_asm("ldr q0, %0" : : "m" (p[0][i]));
+		raid_asm("ldr q1, %0" : : "m" (p[0][i + 16]));
 
 		if (nr >= 2) {
-			asm volatile ("ldr q2, %0" : : "m" (p[1][i]));
-			asm volatile ("ldr q3, %0" : : "m" (p[1][i + 16]));
+			raid_asm("ldr q2, %0" : : "m" (p[1][i]));
+			raid_asm("ldr q3, %0" : : "m" (p[1][i + 16]));
 		}
 
 		if (nr >= 3) {
-			asm volatile ("ldr q4, %0" : : "m" (p[2][i]));
-			asm volatile ("ldr q5, %0" : : "m" (p[2][i + 16]));
+			raid_asm("ldr q4, %0" : : "m" (p[2][i]));
+			raid_asm("ldr q5, %0" : : "m" (p[2][i + 16]));
 		}
 
 		if (nr >= 4) {
-			asm volatile ("ldr q6, %0" : : "m" (p[3][i]));
-			asm volatile ("ldr q7, %0" : : "m" (p[3][i + 16]));
+			raid_asm("ldr q6, %0" : : "m" (p[3][i]));
+			raid_asm("ldr q7, %0" : : "m" (p[3][i + 16]));
 		}
 
 		if (nr >= 5) {
-			asm volatile ("ldr q8, %0" : : "m" (p[4][i]));
-			asm volatile ("ldr q9, %0" : : "m" (p[4][i + 16]));
+			raid_asm("ldr q8, %0" : : "m" (p[4][i]));
+			raid_asm("ldr q9, %0" : : "m" (p[4][i + 16]));
 		}
 
 		if (nr >= 6) {
-			asm volatile ("ldr q10, %0" : : "m" (p[5][i]));
-			asm volatile ("ldr q11, %0" : : "m" (p[5][i + 16]));
+			raid_asm("ldr q10, %0" : : "m" (p[5][i]));
+			raid_asm("ldr q11, %0" : : "m" (p[5][i + 16]));
 		}
 
 		/*
@@ -1032,126 +1036,126 @@ static __always_inline void raid_recX_neon(int nr, int has_p, int *id, int *ip, 
 		for (s = 0; s < ns; ++s) {
 			const uint8_t **t = S[s];
 
-			asm volatile ("ldr q12, %0" : : "m" (src[s][i]));
-			asm volatile ("ldr q13, %0" : : "m" (src[s][i + 16]));
+			raid_asm("ldr q12, %0" : : "m" (src[s][i]));
+			raid_asm("ldr q13, %0" : : "m" (src[s][i + 16]));
 
 			/*
 			 * P has coefficient 1. Use the original source before
 			 * destructively splitting it into nibbles.
 			 */
 			if (has_p) {
-				asm volatile ("eor v0.16b, v0.16b, v12.16b");
-				asm volatile ("eor v1.16b, v1.16b, v13.16b");
+				raid_asm("eor v0.16b, v0.16b, v12.16b");
+				raid_asm("eor v1.16b, v1.16b, v13.16b");
 
 				/* split the source lanes */
-				asm volatile ("ushr v14.16b, v12.16b, #4");
-				asm volatile ("ushr v15.16b, v13.16b, #4");
-				asm volatile ("and v12.16b, v12.16b, v31.16b");
-				asm volatile ("and v13.16b, v13.16b, v31.16b");
-				asm volatile ("and v14.16b, v14.16b, v31.16b");
-				asm volatile ("and v15.16b, v15.16b, v31.16b");
+				raid_asm("ushr v14.16b, v12.16b, #4");
+				raid_asm("ushr v15.16b, v13.16b, #4");
+				raid_asm("and v12.16b, v12.16b, v31.16b");
+				raid_asm("and v13.16b, v13.16b, v31.16b");
+				raid_asm("and v14.16b, v14.16b, v31.16b");
+				raid_asm("and v15.16b, v15.16b, v31.16b");
 			} else {
 				/* split the source lanes */
-				asm volatile ("ushr v14.16b, v12.16b, #4");
-				asm volatile ("ushr v15.16b, v13.16b, #4");
-				asm volatile ("and v12.16b, v12.16b, v31.16b");
-				asm volatile ("and v13.16b, v13.16b, v31.16b");
-				asm volatile ("and v14.16b, v14.16b, v31.16b");
-				asm volatile ("and v15.16b, v15.16b, v31.16b");
+				raid_asm("ushr v14.16b, v12.16b, #4");
+				raid_asm("ushr v15.16b, v13.16b, #4");
+				raid_asm("and v12.16b, v12.16b, v31.16b");
+				raid_asm("and v13.16b, v13.16b, v31.16b");
+				raid_asm("and v14.16b, v14.16b, v31.16b");
+				raid_asm("and v15.16b, v15.16b, v31.16b");
 
 				/* syndrome 0 */
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v0.16b, v0.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v0.16b, v0.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v1.16b, v1.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v1.16b, v1.16b, v26.16b");
 			}
 
 			/* syndrome 1 */
 			if (nr >= 2) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v2.16b, v2.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v2.16b, v2.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v3.16b, v3.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v3.16b, v3.16b, v26.16b");
 			}
 
 			/* syndrome 2 */
 			if (nr >= 3) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[2][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[2][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[2][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[2][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v4.16b, v4.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v4.16b, v4.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v5.16b, v5.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v5.16b, v5.16b, v26.16b");
 			}
 
 			/* syndrome 3 */
 			if (nr >= 4) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[3][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[3][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[3][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[3][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v6.16b, v6.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v6.16b, v6.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v7.16b, v7.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v7.16b, v7.16b, v26.16b");
 			}
 
 			/* syndrome 4 */
 			if (nr >= 5) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[4][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[4][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[4][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[4][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v8.16b, v8.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v8.16b, v8.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v9.16b, v9.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v9.16b, v9.16b, v26.16b");
 			}
 
 			/* syndrome 5 */
 			if (nr >= 6) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[5][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[5][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[5][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[5][16]) : "memory");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v14.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v10.16b, v10.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v14.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v10.16b, v10.16b, v26.16b");
 
-				asm volatile ("tbl v26.16b, {v24.16b}, v13.16b");
-				asm volatile ("tbl v27.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v26.16b, v26.16b, v27.16b");
-				asm volatile ("eor v11.16b, v11.16b, v26.16b");
+				raid_asm("tbl v26.16b, {v24.16b}, v13.16b");
+				raid_asm("tbl v27.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v26.16b, v26.16b, v27.16b");
+				raid_asm("eor v11.16b, v11.16b, v26.16b");
 			}
 		}
 
@@ -1167,60 +1171,60 @@ static __always_inline void raid_recX_neon(int nr, int has_p, int *id, int *ip, 
 		 */
 
 		if (nr >= 6) {
-			asm volatile ("ushr v21.16b, v10.16b, #4");
-			asm volatile ("and v20.16b, v10.16b, v31.16b");
-			asm volatile ("and v21.16b, v21.16b, v31.16b");
-			asm volatile ("ushr v23.16b, v11.16b, #4");
-			asm volatile ("and v22.16b, v11.16b, v31.16b");
-			asm volatile ("and v23.16b, v23.16b, v31.16b");
+			raid_asm("ushr v21.16b, v10.16b, #4");
+			raid_asm("and v20.16b, v10.16b, v31.16b");
+			raid_asm("and v21.16b, v21.16b, v31.16b");
+			raid_asm("ushr v23.16b, v11.16b, #4");
+			raid_asm("and v22.16b, v11.16b, v31.16b");
+			raid_asm("and v23.16b, v23.16b, v31.16b");
 		}
 
 		if (nr >= 5) {
-			asm volatile ("ushr v17.16b, v8.16b, #4");
-			asm volatile ("and v16.16b, v8.16b, v31.16b");
-			asm volatile ("and v17.16b, v17.16b, v31.16b");
-			asm volatile ("ushr v19.16b, v9.16b, #4");
-			asm volatile ("and v18.16b, v9.16b, v31.16b");
-			asm volatile ("and v19.16b, v19.16b, v31.16b");
+			raid_asm("ushr v17.16b, v8.16b, #4");
+			raid_asm("and v16.16b, v8.16b, v31.16b");
+			raid_asm("and v17.16b, v17.16b, v31.16b");
+			raid_asm("ushr v19.16b, v9.16b, #4");
+			raid_asm("and v18.16b, v9.16b, v31.16b");
+			raid_asm("and v19.16b, v19.16b, v31.16b");
 		}
 
 		if (nr >= 4) {
-			asm volatile ("ushr v13.16b, v6.16b, #4");
-			asm volatile ("and v12.16b, v6.16b, v31.16b");
-			asm volatile ("and v13.16b, v13.16b, v31.16b");
-			asm volatile ("ushr v15.16b, v7.16b, #4");
-			asm volatile ("and v14.16b, v7.16b, v31.16b");
-			asm volatile ("and v15.16b, v15.16b, v31.16b");
+			raid_asm("ushr v13.16b, v6.16b, #4");
+			raid_asm("and v12.16b, v6.16b, v31.16b");
+			raid_asm("and v13.16b, v13.16b, v31.16b");
+			raid_asm("ushr v15.16b, v7.16b, #4");
+			raid_asm("and v14.16b, v7.16b, v31.16b");
+			raid_asm("and v15.16b, v15.16b, v31.16b");
 		}
 
 		if (nr >= 3) {
-			asm volatile ("ushr v9.16b, v4.16b, #4");
-			asm volatile ("and v8.16b, v4.16b, v31.16b");
-			asm volatile ("and v9.16b, v9.16b, v31.16b");
-			asm volatile ("ushr v11.16b, v5.16b, #4");
-			asm volatile ("and v10.16b, v5.16b, v31.16b");
-			asm volatile ("and v11.16b, v11.16b, v31.16b");
+			raid_asm("ushr v9.16b, v4.16b, #4");
+			raid_asm("and v8.16b, v4.16b, v31.16b");
+			raid_asm("and v9.16b, v9.16b, v31.16b");
+			raid_asm("ushr v11.16b, v5.16b, #4");
+			raid_asm("and v10.16b, v5.16b, v31.16b");
+			raid_asm("and v11.16b, v11.16b, v31.16b");
 		}
 
 		if (nr >= 2) {
-			asm volatile ("ushr v5.16b, v2.16b, #4");
-			asm volatile ("and v4.16b, v2.16b, v31.16b");
-			asm volatile ("and v5.16b, v5.16b, v31.16b");
-			asm volatile ("ushr v7.16b, v3.16b, #4");
-			asm volatile ("and v6.16b, v3.16b, v31.16b");
-			asm volatile ("and v7.16b, v7.16b, v31.16b");
+			raid_asm("ushr v5.16b, v2.16b, #4");
+			raid_asm("and v4.16b, v2.16b, v31.16b");
+			raid_asm("and v5.16b, v5.16b, v31.16b");
+			raid_asm("ushr v7.16b, v3.16b, #4");
+			raid_asm("and v6.16b, v3.16b, v31.16b");
+			raid_asm("and v7.16b, v7.16b, v31.16b");
 		}
 
 		/*
 		 * S0 overlaps its original raw lane registers.
 		 * Process raw lane 1 before overwriting v1.
 		 */
-		asm volatile ("ushr v3.16b, v1.16b, #4");
-		asm volatile ("and v2.16b, v1.16b, v31.16b");
-		asm volatile ("and v3.16b, v3.16b, v31.16b");
-		asm volatile ("ushr v1.16b, v0.16b, #4");
-		asm volatile ("and v0.16b, v0.16b, v31.16b");
-		asm volatile ("and v1.16b, v1.16b, v31.16b");
+		raid_asm("ushr v3.16b, v1.16b, #4");
+		raid_asm("and v2.16b, v1.16b, v31.16b");
+		raid_asm("and v3.16b, v3.16b, v31.16b");
+		raid_asm("ushr v1.16b, v0.16b, #4");
+		raid_asm("and v0.16b, v0.16b, v31.16b");
+		raid_asm("and v1.16b, v1.16b, v31.16b");
 
 		/*
 		 * Reconstruct all missing blocks.
@@ -1234,92 +1238,92 @@ static __always_inline void raid_recX_neon(int nr, int has_p, int *id, int *ip, 
 			const uint8_t **t = R[j];
 
 			/* coefficient 0 initializes both lane accumulators */
-			asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
-			asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
-			asm volatile ("tbl v26.16b, {v24.16b}, v0.16b");
-			asm volatile ("tbl v27.16b, {v25.16b}, v1.16b");
-			asm volatile ("tbl v28.16b, {v24.16b}, v2.16b");
-			asm volatile ("tbl v29.16b, {v25.16b}, v3.16b");
+			raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[0][0]) : "memory");
+			raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[0][16]) : "memory");
+			raid_asm("tbl v26.16b, {v24.16b}, v0.16b");
+			raid_asm("tbl v27.16b, {v25.16b}, v1.16b");
+			raid_asm("tbl v28.16b, {v24.16b}, v2.16b");
+			raid_asm("tbl v29.16b, {v25.16b}, v3.16b");
 
 			if (nr >= 2) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[1][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[1][16]) : "memory");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v4.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v5.16b");
-				asm volatile ("eor v26.16b, v26.16b, v30.16b");
-				asm volatile ("eor v27.16b, v27.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v4.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v5.16b");
+				raid_asm("eor v26.16b, v26.16b, v30.16b");
+				raid_asm("eor v27.16b, v27.16b, v31.16b");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v6.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v7.16b");
-				asm volatile ("eor v28.16b, v28.16b, v30.16b");
-				asm volatile ("eor v29.16b, v29.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v6.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v7.16b");
+				raid_asm("eor v28.16b, v28.16b, v30.16b");
+				raid_asm("eor v29.16b, v29.16b, v31.16b");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[2][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[2][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[2][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[2][16]) : "memory");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v8.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v9.16b");
-				asm volatile ("eor v26.16b, v26.16b, v30.16b");
-				asm volatile ("eor v27.16b, v27.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v8.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v9.16b");
+				raid_asm("eor v26.16b, v26.16b, v30.16b");
+				raid_asm("eor v27.16b, v27.16b, v31.16b");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v10.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v11.16b");
-				asm volatile ("eor v28.16b, v28.16b, v30.16b");
-				asm volatile ("eor v29.16b, v29.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v10.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v11.16b");
+				raid_asm("eor v28.16b, v28.16b, v30.16b");
+				raid_asm("eor v29.16b, v29.16b, v31.16b");
 			}
 
 			if (nr >= 4) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[3][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[3][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[3][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[3][16]) : "memory");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v12.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v13.16b");
-				asm volatile ("eor v26.16b, v26.16b, v30.16b");
-				asm volatile ("eor v27.16b, v27.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v12.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v13.16b");
+				raid_asm("eor v26.16b, v26.16b, v30.16b");
+				raid_asm("eor v27.16b, v27.16b, v31.16b");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v14.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v15.16b");
-				asm volatile ("eor v28.16b, v28.16b, v30.16b");
-				asm volatile ("eor v29.16b, v29.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v14.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v15.16b");
+				raid_asm("eor v28.16b, v28.16b, v30.16b");
+				raid_asm("eor v29.16b, v29.16b, v31.16b");
 			}
 
 			if (nr >= 5) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[4][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[4][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[4][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[4][16]) : "memory");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v16.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v17.16b");
-				asm volatile ("eor v26.16b, v26.16b, v30.16b");
-				asm volatile ("eor v27.16b, v27.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v16.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v17.16b");
+				raid_asm("eor v26.16b, v26.16b, v30.16b");
+				raid_asm("eor v27.16b, v27.16b, v31.16b");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v18.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v19.16b");
-				asm volatile ("eor v28.16b, v28.16b, v30.16b");
-				asm volatile ("eor v29.16b, v29.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v18.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v19.16b");
+				raid_asm("eor v28.16b, v28.16b, v30.16b");
+				raid_asm("eor v29.16b, v29.16b, v31.16b");
 			}
 
 			if (nr >= 6) {
-				asm volatile ("ld1 {v24.16b}, [%0]" : : "r" (&t[5][0]) : "memory");
-				asm volatile ("ld1 {v25.16b}, [%0]" : : "r" (&t[5][16]) : "memory");
+				raid_asm("ld1 {v24.16b}, [%0]" : : "r" (&t[5][0]) : "memory");
+				raid_asm("ld1 {v25.16b}, [%0]" : : "r" (&t[5][16]) : "memory");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v20.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v21.16b");
-				asm volatile ("eor v26.16b, v26.16b, v30.16b");
-				asm volatile ("eor v27.16b, v27.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v20.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v21.16b");
+				raid_asm("eor v26.16b, v26.16b, v30.16b");
+				raid_asm("eor v27.16b, v27.16b, v31.16b");
 
-				asm volatile ("tbl v30.16b, {v24.16b}, v22.16b");
-				asm volatile ("tbl v31.16b, {v25.16b}, v23.16b");
-				asm volatile ("eor v28.16b, v28.16b, v30.16b");
-				asm volatile ("eor v29.16b, v29.16b, v31.16b");
+				raid_asm("tbl v30.16b, {v24.16b}, v22.16b");
+				raid_asm("tbl v31.16b, {v25.16b}, v23.16b");
+				raid_asm("eor v28.16b, v28.16b, v30.16b");
+				raid_asm("eor v29.16b, v29.16b, v31.16b");
 			}
 
-			asm volatile ("eor v26.16b, v26.16b, v27.16b");
-			asm volatile ("eor v28.16b, v28.16b, v29.16b");
-			asm volatile ("str q26, %0" : "=m" (pa[j][i]));
-			asm volatile ("str q28, %0" : "=m" (pa[j][i + 16]));
+			raid_asm("eor v26.16b, v26.16b, v27.16b");
+			raid_asm("eor v28.16b, v28.16b, v29.16b");
+			raid_asm("str q26, %0" : "=m" (pa[j][i]));
+			raid_asm("str q28, %0" : "=m" (pa[j][i + 16]));
 		}
 	}
 
@@ -1480,3 +1484,6 @@ void raid_register_neon(void)
 }
 
 #endif
+
+/* end the SIMD compiler settings opened by RAID_SIMD_START */
+RAID_SIMD_END

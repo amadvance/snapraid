@@ -2,6 +2,7 @@
 // Copyright (C) 2013 Andrea Mazzoleni
 
 #include "internal.h"
+#include "gf.h"
 #include "memory.h"
 #include "cpu.h"
 
@@ -92,7 +93,7 @@ void raid_gen(int nd, int np, size_t size, void **v, int streaming)
 	BUG_ON(streaming != 0 && streaming != 1);
 
 	BUG_ON(raid_gen_ptr[np - 1] == 0);
-	raid_gen_ptr[np - 1](nd, size, v, streaming);
+	raid_gen_call(raid_gen_ptr[np - 1], nd, size, v, streaming);
 }
 
 /**
@@ -171,7 +172,7 @@ void raid_rec(int nr, int *ir, int nd, int np, size_t size, void **v)
 		 * using the first nrd parity in ip[] for recovering
 		 */
 		BUG_ON(raid_rec_ptr[nrd - 1] == 0);
-		raid_rec_ptr[nrd - 1](nrd, ir, ip, nd, size, v);
+		raid_rec_call(raid_rec_ptr[nrd - 1], nrd, ir, ip, nd, size, v);
 	}
 
 	/* recompute all the parities up to the last bad one */
@@ -248,7 +249,7 @@ void raid_data(int nr, int *id, int *ip, int nd, size_t size, void **v)
 	/* if failed data is present */
 	if (nr != 0) {
 		BUG_ON(raid_rec_ptr[nr - 1] == 0);
-		raid_rec_ptr[nr - 1](nr, id, ip, nd, size, v);
+		raid_rec_call(raid_rec_ptr[nr - 1], nr, id, ip, nd, size, v);
 	}
 }
 

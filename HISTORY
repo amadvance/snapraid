@@ -8,6 +8,16 @@ SnapRAID HISTORY
    another data disk, such as Btrfs subvolumes of the same filesystem.
    SnapRAID now reports the removed disk as not present in the
    configuration file, asking to restore it, as for any other disk.
+ * Fix the SIMD RAID kernels to prevent the compiler from using the
+   vector registers that hold values between the hand-written assembly
+   blocks. This caused a crash when building SnapRAID with compiler
+   options for AVX-512 processors, like -march=znver4, -march=znver5,
+   -march=x86-64-v4, or -march=native on these processors, as GCC then
+   uses the vector registers also to spill general registers. The
+   default builds don't use such options, and the binary distributions
+   were not affected. Building the SIMD kernels now requires GCC 11 on
+   x86 and GCC 9 on ARM, or Clang 14 on x86, Clang 16 on AArch64 and
+   Clang 11 on ARM32.
 
 15.2 2026/11
 ============

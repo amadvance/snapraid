@@ -26,6 +26,7 @@ snapraid_SOURCES = \
 	raid/raid.c \
 	raid/check.c \
 	raid/module.c \
+	raid/dispatch.c \
 	raid/tables.c \
 	raid/int.c \
 	raid/sse2.c \
@@ -80,6 +81,7 @@ noinst_HEADERS = \
 	raid/helper.h \
 	raid/internal.h \
 	raid/cpu.h \
+	raid/simd.h \
 	raid/gf.h \
 	raid/combo.h \
 	raid/memory.h \

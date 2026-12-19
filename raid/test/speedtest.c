@@ -162,7 +162,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_gen1_neon(nd, size, v, 1);
+		raid_gen_call(raid_gen1_neon, nd, size, v, 1);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -170,7 +170,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_gen1_neon32(nd, size, v, 1);
+		raid_gen_call(raid_gen1_neon32, nd, size, v, 1);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -180,7 +180,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86
 	if (raid_cpu_has_sse2()) {
 		SPEED_START {
-			raid_gen1_sse2(nd, size, v, 1);
+			raid_gen_call(raid_gen1_sse2, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -197,7 +197,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_gen1_avx2(nd, size, v, 1);
+			raid_gen_call(raid_gen1_avx2, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -209,7 +209,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen1_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen1_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -268,11 +268,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen2_neon_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen2_neon_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen2_neon_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen2_neon_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -282,11 +282,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON32
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen2_neon32_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen2_neon32_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen2_neon32_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen2_neon32_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -298,11 +298,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_sse2()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_sse2_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_sse2_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen2_sse2_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_sse2_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -312,11 +312,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_sse2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_sse2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen2_sse2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_sse2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -333,11 +333,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_avx2_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen2_avx2_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -347,11 +347,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_avx2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen2_avx2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -362,7 +362,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen2_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen2_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -371,13 +371,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_avx2gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen2_avx2gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx2gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -387,13 +387,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx512gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen2_avx512gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx512gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen2_avx512gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen2_avx512gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -422,11 +422,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen3_neon_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen3_neon_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen3_neon_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen3_neon_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -436,11 +436,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON32
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen3_neon32_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen3_neon32_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen3_neon32_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen3_neon32_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -458,11 +458,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_ssse3()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen3_ssse3_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen3_ssse3_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen3_ssse3_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen3_ssse3_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -471,11 +471,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen3_ssse3ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen3_ssse3ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen3_ssse3ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen3_ssse3ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -488,11 +488,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen3_avx2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen3_avx2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -503,7 +503,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen3_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen3_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -512,13 +512,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen3_avx2gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx2gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen3_avx2gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx2gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -528,13 +528,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx512gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen3_avx512gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx512gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen3_avx512gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen3_avx512gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -563,11 +563,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen4_neon_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen4_neon_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen4_neon_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen4_neon_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -577,11 +577,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON32
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen4_neon32_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen4_neon32_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen4_neon32_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen4_neon32_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -599,11 +599,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_ssse3()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen4_ssse3_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen4_ssse3_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen4_ssse3_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen4_ssse3_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -612,11 +612,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen4_ssse3ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen4_ssse3ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen4_ssse3ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen4_ssse3ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -629,11 +629,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen4_avx2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen4_avx2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -644,7 +644,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen4_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen4_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -653,13 +653,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen4_avx2gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx2gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen4_avx2gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx2gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -669,13 +669,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx512gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen4_avx512gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx512gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen4_avx512gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen4_avx512gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -704,11 +704,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen5_neon_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen5_neon_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen5_neon_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen5_neon_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -718,11 +718,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON32
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen5_neon32_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen5_neon32_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen5_neon32_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen5_neon32_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -740,7 +740,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_ssse3()) {
 		if (mode == RAID_MODE_CAUCHY_RAID) {
 			SPEED_START {
-				raid_gen5_ssse3_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen5_ssse3_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -751,11 +751,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen5_ssse3ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen5_ssse3ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen5_ssse3ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen5_ssse3ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -768,11 +768,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen5_avx2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen5_avx2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -783,7 +783,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen5_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen5_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -792,13 +792,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen5_avx2gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx2gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen5_avx2gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx2gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -808,13 +808,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx512gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen5_avx512gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx512gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen5_avx512gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen5_avx512gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -843,11 +843,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen6_neon_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen6_neon_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen6_neon_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen6_neon_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -857,11 +857,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_NEON32
 	if (mode == RAID_MODE_CAUCHY_AES) {
 		SPEED_START {
-			raid_gen6_neon32_aes(nd, size, v, 1);
+			raid_gen_call(raid_gen6_neon32_aes, nd, size, v, 1);
 		} SPEED_STOP
 	} else {
 		SPEED_START {
-			raid_gen6_neon32_raid(nd, size, v, 1);
+			raid_gen_call(raid_gen6_neon32_raid, nd, size, v, 1);
 		} SPEED_STOP
 	}
 
@@ -879,7 +879,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_ssse3()) {
 		if (mode == RAID_MODE_CAUCHY_RAID) {
 			SPEED_START {
-				raid_gen6_ssse3_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen6_ssse3_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -890,11 +890,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen6_ssse3ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen6_ssse3ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen6_ssse3ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen6_ssse3ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -907,11 +907,11 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen6_avx2ext_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx2ext_aes, nd, size, v, 1);
 			} SPEED_STOP
 		} else {
 			SPEED_START {
-				raid_gen6_avx2ext_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx2ext_raid, nd, size, v, 1);
 			} SPEED_STOP
 		}
 
@@ -922,7 +922,7 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_gen6_avx512bw(nd, size, v, 1);
+			raid_gen_call(raid_gen6_avx512bw, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -931,13 +931,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx2gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen6_avx2gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx2gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen6_avx2gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx2gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -947,13 +947,13 @@ void speed_gen(int nd, void **v, int size, int delta, int period, const char *ms
 	if (raid_cpu_has_avx512gfni()) {
 		if (mode == RAID_MODE_CAUCHY_AES) {
 			SPEED_START {
-				raid_gen6_avx512gfni_aes(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx512gfni_aes, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
 		} else {
 			SPEED_START {
-				raid_gen6_avx512gfni_raid(nd, size, v, 1);
+				raid_gen_call(raid_gen6_avx512gfni_raid, nd, size, v, 1);
 			} SPEED_STOP
 
 			printf("%8" PRIu64, ds / dt);
@@ -1029,7 +1029,7 @@ void speed_genz(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_genz_neon_raid(nd, size, v, 1);
+		raid_gen_call(raid_genz_neon_raid, nd, size, v, 1);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1037,7 +1037,7 @@ void speed_genz(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_genz_neon32_raid(nd, size, v, 1);
+		raid_gen_call(raid_genz_neon32_raid, nd, size, v, 1);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1047,7 +1047,7 @@ void speed_genz(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_sse2()) {
 		SPEED_START {
-			raid_genz_sse2_raid(nd, size, v, 1);
+			raid_gen_call(raid_genz_sse2_raid, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1055,7 +1055,7 @@ void speed_genz(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_genz_sse2ext_raid(nd, size, v, 1);
+			raid_gen_call(raid_genz_sse2ext_raid, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1072,7 +1072,7 @@ void speed_genz(int nd, void **v, int size, int delta, int period)
 		printf("%8s", "");
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_genz_avx2ext_raid(nd, size, v, 1);
+			raid_gen_call(raid_genz_avx2ext_raid, nd, size, v, 1);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1152,7 +1152,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	SPEED_START {
 		/* force the parity generator used by raid_rec1of1() */
 		raid_gen_force(1, raid_gen1_neon);
-		raid_rec1_neon(1, id, ip, nd, size, v);
+		raid_rec_call(raid_rec1_neon, 1, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1162,7 +1162,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	SPEED_START {
 		/* force the parity generator used by raid_rec1of1() */
 		raid_gen_force(1, raid_gen1_neon32);
-		raid_rec1_neon32(1, id, ip, nd, size, v);
+		raid_rec_call(raid_rec1_neon32, 1, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1174,7 +1174,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_sse2);
-			raid_rec1_ssse3(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1184,7 +1184,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_sse2);
-			raid_rec1_ssse3ext(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3ext, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1195,7 +1195,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_avx2);
-			raid_rec1_avx2(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_avx2, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1206,7 +1206,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_avx2);
-			raid_rec1_avx2ext(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_avx2ext, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1216,7 +1216,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_avx512bw);
-			raid_rec1_avx512bw(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_avx512bw, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1226,7 +1226,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_avx2);
-			raid_rec1_avx2gfni_raid(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_avx2gfni_raid, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1236,7 +1236,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 		SPEED_START {
 			/* force the parity generator used by raid_rec1of1() */
 			raid_gen_force(1, raid_gen1_avx512bw);
-			raid_rec1_avx512gfni_raid(1, id, ip, nd, size, v);
+			raid_rec_call(raid_rec1_avx512gfni_raid, 1, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1262,7 +1262,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON
 	SPEED_START {
 		/* +1 to avoid GEN1 optimized case */
-		raid_rec1_neon(1, id, ip + 1, nd, size, v);
+		raid_rec_call(raid_rec1_neon, 1, id, ip + 1, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1271,7 +1271,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON32
 	SPEED_START {
 		/* +1 to avoid GEN1 optimized case */
-		raid_rec1_neon32(1, id, ip + 1, nd, size, v);
+		raid_rec_call(raid_rec1_neon32, 1, id, ip + 1, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1282,7 +1282,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
 			/* +1 to avoid GEN1 optimized case */
-			raid_rec1_ssse3(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1291,7 +1291,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 		SPEED_START {
 			/* +1 to avoid GEN1 optimized case */
-			raid_rec1_ssse3ext(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3ext, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1301,7 +1301,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +1 to avoid GEN1 optimized case */
-			raid_rec1_avx2(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_avx2, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1311,7 +1311,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +1 to avoid GEN1 optimized case */
-			raid_rec1_avx2ext(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_avx2ext, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1320,7 +1320,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
 			/* +1 to avoid RAID5 optimized case */
-			raid_rec1_avx512bw(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_avx512bw, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1329,7 +1329,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
 			/* +1 to avoid RAID5 optimized case */
-			raid_rec1_avx2gfni_raid(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_avx2gfni_raid, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1338,7 +1338,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
 			/* +1 to avoid RAID5 optimized case */
-			raid_rec1_avx512gfni_raid(1, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec1_avx512gfni_raid, 1, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1364,7 +1364,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON
 	SPEED_START {
 		/* +2 to select R instead of Q */
-		raid_rec1_neon(1, id, ip + 2, nd, size, v);
+		raid_rec_call(raid_rec1_neon, 1, id, ip + 2, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1373,7 +1373,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON32
 	SPEED_START {
 		/* +2 to select R instead of Q */
-		raid_rec1_neon32(1, id, ip + 2, nd, size, v);
+		raid_rec_call(raid_rec1_neon32, 1, id, ip + 2, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1384,7 +1384,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_ssse3(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1393,7 +1393,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_ssse3ext(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_ssse3ext, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1403,7 +1403,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_avx2(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_avx2, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1413,7 +1413,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_avx2ext(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_avx2ext, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1422,7 +1422,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_avx512bw(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_avx512bw, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1431,7 +1431,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_avx2gfni_raid(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_avx2gfni_raid, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1440,7 +1440,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
 			/* +2 to select R instead of Q */
-			raid_rec1_avx512gfni_raid(1, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec1_avx512gfni_raid, 1, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1464,7 +1464,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_rec2_neon(2, id, ip, nd, size, v);
+		raid_rec_call(raid_rec2_neon, 2, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1472,7 +1472,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_rec2_neon32(2, id, ip, nd, size, v);
+		raid_rec_call(raid_rec2_neon32, 2, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1482,7 +1482,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
-			raid_rec2_ssse3(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1490,7 +1490,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_rec2_ssse3ext(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3ext, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1499,7 +1499,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec2_avx2(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_avx2, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1508,7 +1508,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec2_avx2ext(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_avx2ext, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1516,7 +1516,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_rec2_avx512bw(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_avx512bw, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1524,7 +1524,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
-			raid_rec2_avx2gfni_raid(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_avx2gfni_raid, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1532,7 +1532,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
-			raid_rec2_avx512gfni_raid(2, id, ip, nd, size, v);
+			raid_rec_call(raid_rec2_avx512gfni_raid, 2, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1558,7 +1558,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON
 	SPEED_START {
 		/* +1 to avoid GEN2 optimized case */
-		raid_rec2_neon(2, id, ip + 1, nd, size, v);
+		raid_rec_call(raid_rec2_neon, 2, id, ip + 1, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1567,7 +1567,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON32
 	SPEED_START {
 		/* +1 to avoid GEN2 optimized case */
-		raid_rec2_neon32(2, id, ip + 1, nd, size, v);
+		raid_rec_call(raid_rec2_neon32, 2, id, ip + 1, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1578,7 +1578,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_ssse3(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1587,7 +1587,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_ssse3ext(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3ext, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1597,7 +1597,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_avx2(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_avx2, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1607,7 +1607,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_avx2ext(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_avx2ext, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1616,7 +1616,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_avx512bw(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_avx512bw, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1625,7 +1625,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_avx2gfni_raid(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_avx2gfni_raid, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1634,7 +1634,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
 			/* +1 to avoid GEN2 optimized case */
-			raid_rec2_avx512gfni_raid(2, id, ip + 1, nd, size, v);
+			raid_rec_call(raid_rec2_avx512gfni_raid, 2, id, ip + 1, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1660,7 +1660,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON
 	SPEED_START {
 		/* +2 to select R,S instead of Q,R */
-		raid_rec2_neon(2, id, ip + 2, nd, size, v);
+		raid_rec_call(raid_rec2_neon, 2, id, ip + 2, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1669,7 +1669,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_NEON32
 	SPEED_START {
 		/* +2 to select R,S instead of Q,R */
-		raid_rec2_neon32(2, id, ip + 2, nd, size, v);
+		raid_rec_call(raid_rec2_neon32, 2, id, ip + 2, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1680,7 +1680,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_ssse3(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1689,7 +1689,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_ssse3ext(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_ssse3ext, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1699,7 +1699,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_avx2(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_avx2, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1709,7 +1709,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_avx2ext(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_avx2ext, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1718,7 +1718,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_avx512bw(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_avx512bw, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1727,7 +1727,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_avx2gfni_raid(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_avx2gfni_raid, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1736,7 +1736,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
 			/* +2 to select R,S instead of Q,R */
-			raid_rec2_avx512gfni_raid(2, id, ip + 2, nd, size, v);
+			raid_rec_call(raid_rec2_avx512gfni_raid, 2, id, ip + 2, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1760,7 +1760,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_rec3_neon(3, id, ip, nd, size, v);
+		raid_rec_call(raid_rec3_neon, 3, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1768,7 +1768,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_rec3_neon32(3, id, ip, nd, size, v);
+		raid_rec_call(raid_rec3_neon32, 3, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1778,7 +1778,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
-			raid_rec3_ssse3(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_ssse3, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1786,7 +1786,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_rec3_ssse3ext(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_ssse3ext, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1795,7 +1795,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec3_avx2(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_avx2, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1804,7 +1804,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec3_avx2ext(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_avx2ext, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1812,7 +1812,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_rec3_avx512bw(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_avx512bw, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1820,7 +1820,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
-			raid_rec3_avx2gfni_raid(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_avx2gfni_raid, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1828,7 +1828,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
-			raid_rec3_avx512gfni_raid(3, id, ip, nd, size, v);
+			raid_rec_call(raid_rec3_avx512gfni_raid, 3, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1852,7 +1852,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_rec4_neon(4, id, ip, nd, size, v);
+		raid_rec_call(raid_rec4_neon, 4, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1860,7 +1860,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_rec4_neon32(4, id, ip, nd, size, v);
+		raid_rec_call(raid_rec4_neon32, 4, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1870,7 +1870,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
-			raid_rec4_ssse3(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_ssse3, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1878,7 +1878,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_rec4_ssse3ext(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_ssse3ext, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1887,7 +1887,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec4_avx2(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_avx2, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1896,7 +1896,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec4_avx2ext(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_avx2ext, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1904,7 +1904,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_rec4_avx512bw(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_avx512bw, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1912,7 +1912,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
-			raid_rec4_avx2gfni_raid(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_avx2gfni_raid, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1920,7 +1920,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
-			raid_rec4_avx512gfni_raid(4, id, ip, nd, size, v);
+			raid_rec_call(raid_rec4_avx512gfni_raid, 4, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1944,7 +1944,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_rec5_neon(5, id, ip, nd, size, v);
+		raid_rec_call(raid_rec5_neon, 5, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1952,7 +1952,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_rec5_neon32(5, id, ip, nd, size, v);
+		raid_rec_call(raid_rec5_neon32, 5, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -1962,7 +1962,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
-			raid_rec5_ssse3(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_ssse3, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1970,7 +1970,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_rec5_ssse3ext(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_ssse3ext, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1979,7 +1979,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec5_avx2(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_avx2, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1988,7 +1988,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec5_avx2ext(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_avx2ext, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -1996,7 +1996,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_rec5_avx512bw(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_avx512bw, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2004,7 +2004,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
-			raid_rec5_avx2gfni_raid(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_avx2gfni_raid, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2012,7 +2012,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
-			raid_rec5_avx512gfni_raid(5, id, ip, nd, size, v);
+			raid_rec_call(raid_rec5_avx512gfni_raid, 5, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2036,7 +2036,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_NEON
 	SPEED_START {
-		raid_rec6_neon(6, id, ip, nd, size, v);
+		raid_rec_call(raid_rec6_neon, 6, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -2044,7 +2044,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #endif
 #ifdef CONFIG_NEON32
 	SPEED_START {
-		raid_rec6_neon32(6, id, ip, nd, size, v);
+		raid_rec_call(raid_rec6_neon32, 6, id, ip, nd, size, v);
 	} SPEED_STOP
 
 	printf("%8" PRIu64, ds / dt);
@@ -2054,7 +2054,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86
 	if (raid_cpu_has_ssse3()) {
 		SPEED_START {
-			raid_rec6_ssse3(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_ssse3, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2062,7 +2062,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 
 #ifdef CONFIG_X86_64
 		SPEED_START {
-			raid_rec6_ssse3ext(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_ssse3ext, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2071,7 +2071,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec6_avx2(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_avx2, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2080,7 +2080,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 #ifdef CONFIG_X86_64
 	if (raid_cpu_has_avx2()) {
 		SPEED_START {
-			raid_rec6_avx2ext(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_avx2ext, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2088,7 +2088,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512bw()) {
 		SPEED_START {
-			raid_rec6_avx512bw(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_avx512bw, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2096,7 +2096,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx2gfni()) {
 		SPEED_START {
-			raid_rec6_avx2gfni_raid(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_avx2gfni_raid, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);
@@ -2104,7 +2104,7 @@ void speed_rec(int nd, void **v, int size, int delta, int period)
 	}
 	if (raid_cpu_has_avx512gfni()) {
 		SPEED_START {
-			raid_rec6_avx512gfni_raid(6, id, ip, nd, size, v);
+			raid_rec_call(raid_rec6_avx512gfni_raid, 6, id, ip, nd, size, v);
 		} SPEED_STOP
 
 		printf("%8" PRIu64, ds / dt);

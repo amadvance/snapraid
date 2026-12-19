@@ -2,6 +2,7 @@
 // Copyright (C) 2013 Andrea Mazzoleni
 
 #include "internal.h"
+#include "gf.h"
 #include "cpu.h"
 #include "combo.h"
 #include "memory.h"
@@ -688,7 +689,7 @@ int raid_test_rec(int mode, int nd, size_t size)
 					}
 
 					/* recover */
-					f[nr - 1][j](nr, id, ip, nd, size, v);
+					raid_rec_call(f[nr - 1][j], nr, id, ip, nd, size, v);
 
 					/* check */
 					for (i = 0; i < nr; ++i) {
@@ -812,7 +813,7 @@ int raid_test_tail(int mode, int nd_max, size_t size)
 					}
 
 					/* recover */
-					f[nr - 1][j](nr, id, ip, nd, size, v);
+					raid_rec_call(f[nr - 1][j], nr, id, ip, nd, size, v);
 
 					/* check */
 					for (i = 0; i < nr; ++i) {
@@ -1117,7 +1118,7 @@ int raid_test_par(int mode, int nd, size_t size)
 					meminc(v[nd + i], size);
 
 				/* compute parity */
-				f[k][j](nd, size, v, streaming);
+				raid_gen_call(f[k][j], nd, size, v, streaming);
 
 				/* check it */
 				for (i = 0; i < np; ++i) {

@@ -35,6 +35,11 @@
 #endif
 #endif
 
+/* check the build target before general-regs-only disables SSE2 */
+#if defined(CONFIG_X86_64) && !defined(__SSE2__)
+#error x86-64 requires SSE2
+#endif
+
 /*
  * Includes anything required for compatibility.
  */
@@ -42,6 +47,41 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+/**
+ * The kernels keep values in fixed SIMD registers between separate asm
+ * statements. Even a compiler-generated spill or copy can overwrite them.
+ * Kernel files restrict the register allocation of the functions defined
+ * between RAID_SIMD_START and RAID_SIMD_END. Place RAID_SIMD_START after
+ * the headers (some define floating-point functions), and before simd.h.
+ */
+#if defined(CONFIG_X86) || defined(CONFIG_NEON) || defined(CONFIG_NEON32)
+#ifdef __clang__
+/*
+ * Clang only recognizes general-regs-only on x86. Its ARM backends
+ * require disabling both floating-point and vector allocation.
+ */
+#if defined(CONFIG_X86)
+#define RAID_SIMD_TARGET "general-regs-only"
+#elif defined(CONFIG_NEON)
+#define RAID_SIMD_TARGET "nofp"
+#elif defined(CONFIG_NEON32)
+#define RAID_SIMD_TARGET "no-neon,soft-float"
+#endif
+#define RAID_PRAGMA_STR(x) _Pragma(#x)
+#define RAID_PRAGMA(x) RAID_PRAGMA_STR(x)
+#define RAID_SIMD_START RAID_PRAGMA(clang attribute push(__attribute__((target(RAID_SIMD_TARGET))), apply_to = function))
+#define RAID_SIMD_END _Pragma("clang attribute pop")
+#elif defined(__GNUC__)
+#define RAID_SIMD_START _Pragma("GCC push_options") _Pragma("GCC target(\"general-regs-only\")")
+#define RAID_SIMD_END _Pragma("GCC pop_options")
+#endif
+#endif
+
+#ifndef RAID_SIMD_START
+#define RAID_SIMD_START
+#define RAID_SIMD_END
+#endif
 
 /*
  * Inverse assert used to check internal invariants and API preconditions.
@@ -78,18 +118,6 @@
 #define __aligned_loops(n)
 #endif
 #endif
-
-/*
- * Align a pointer at the specified size.
- */
-static __always_inline void * __align_ptr(void *ptr, uintptr_t size)
-{
-	uintptr_t offset = (uintptr_t)ptr;
-
-	offset = (offset + size - 1U) & ~(size - 1U);
-
-	return (void *)offset;
-}
 
 /*
  * Includes the main interface headers.
@@ -324,6 +352,13 @@ typedef void (raid_gen_fn)(int nd, size_t size, void **vv, int streaming);
 typedef void (raid_rec_fn)(int nr, int *id, int *ip, int nd, size_t size, void **vv);
 
 /**
+ * Always call kernels through dispatch.c to isolate their register
+ * allocation from callers under LTO, even on caller-saved SIMD ABIs.
+ */
+void raid_gen_call(raid_gen_fn *fn, int nd, size_t size, void **v, int streaming);
+void raid_rec_call(raid_rec_fn *fn, int nr, int *id, int *ip, int nd, size_t size, void **v);
+
+/**
  * Algorithm indexes
  *
  * To be used with the register and tag functions.
@@ -446,153 +481,11 @@ extern uint32_t raid_inv2_32;
 extern uint64_t raid_inv2_64;
 extern int raid_mode_active;
 
-#include "gf.h"
-
-/*
- * Assembler blocks.
- */
-#ifdef CONFIG_X86
-static __always_inline void raid_sse_begin(void)
-{
-}
-
-static __always_inline void raid_sse_end(int streaming)
-{
-	/*
-	 * Non-temporal streaming stores, like MOVNTDQ, use a weak memory model.
-	 * To ensure that other processors correctly observe data written with
-	 * streaming stores, execute a store-store memory barrier. Cached stores
-	 * maintain normal cache-coherent ordering and do not require sfence.
-	 */
-	if (streaming)
-		asm volatile ("sfence" : : : "memory");
-
-	/*
-	 * Clobbers registers used in the asm code.
-	 * This is required because in the Windows ABI, registers xmm6-xmm15
-	 * must be preserved by the callee.
-	 *
-	 * This clobber list forces the compiler to save any register that
-	 * needs to be preserved.
-	 *
-	 * We check for __SSE2__ because we require that the compiler supports
-	 * SSE2 registers in the clobber list. If the compiler doesn't support
-	 * SSE2 registers, we can clobber them freely.
-	 *
-	 * Registers ymm and zmm don't have this requirement.
-	 *
-	 * The inner asm statements intentionally keep SIMD state in fixed
-	 * registers across adjacent asm blocks. This is not a strictly
-	 * conforming extended-assembly pattern, but it is a well-established
-	 * technique also used by the Linux RAID and OpenZFS RAIDZ SIMD
-	 * implementations.
-	 *
-	 * The inner loops use only scalar integer variables for loop counters
-	 * and pointers, which GCC and Clang allocate to general-purpose
-	 * registers. Functions are also dispatched through pointers, preventing
-	 * inlining. The dummy clobbers below therefore force GCC and Clang to
-	 * save and restore callee-saved registers when required by the ABI.
-	 */
-#ifdef __SSE2__
-	asm volatile ("" : : : "%xmm0", "%xmm1", "%xmm2", "%xmm3");
-	asm volatile ("" : : : "%xmm4", "%xmm5", "%xmm6", "%xmm7");
-#ifdef CONFIG_X86_64
-	asm volatile ("" : : : "%xmm8", "%xmm9", "%xmm10", "%xmm11");
-	asm volatile ("" : : : "%xmm12", "%xmm13", "%xmm14", "%xmm15");
-#endif
-#endif
-}
-
-static __always_inline void raid_avx_begin(void)
-{
-	raid_sse_begin();
-}
-
-static __always_inline void raid_avx_end(int streaming)
-{
-	raid_sse_end(streaming);
-
-	/*
-	 * Clear the upper parts of the vector registers before returning.
-	 * This avoids AVX-to-legacy-SSE transition penalties on processors
-	 * where mixing AVX and legacy SSE instructions incurs a cost.
-	 */
-	asm volatile ("vzeroupper" : : : "memory");
-}
-#endif /* CONFIG_X86 */
-
 #ifdef CONFIG_NEON
-static __always_inline void raid_neon_begin(void)
-{
-}
-
-static __always_inline void raid_neon_end(void)
-{
-	/*
-	 * Compiler memory barrier to ensure memory operations are not
-	 * reordered across the end of SIMD operations.
-	 */
-	asm volatile ("" : : : "memory");
-
-	/*
-	 * Clobbers registers used in NEON asm operations.
-	 *
-	 * The inner asm statements intentionally keep NEON state in fixed
-	 * registers across adjacent asm blocks. This is not a strictly
-	 * conforming extended-assembly pattern, but it is a well-established
-	 * technique also used by the Linux RAID and OpenZFS RAIDZ SIMD
-	 * implementations.
-	 *
-	 * The inner loops use only scalar integer variables for loop counters
-	 * and pointers, which GCC and Clang allocate to general-purpose
-	 * registers. Functions are also dispatched through pointers, preventing
-	 * inlining. The dummy clobbers below therefore force GCC and Clang to
-	 * save and restore the AAPCS64 callee-saved NEON registers v8-v15.
-	 */
-	asm volatile ("" : : : "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7");
-	asm volatile ("" : : : "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15");
-	asm volatile ("" : : : "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23");
-	asm volatile ("" : : : "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31");
-}
-
 void raid_register_neon(void);
 #endif
 
 #ifdef CONFIG_NEON32
-static __always_inline void raid_neon32_begin(void)
-{
-}
-
-static __always_inline void raid_neon32_end(void)
-{
-	/*
-	 * Compiler memory barrier to ensure memory operations are not
-	 * reordered across the end of SIMD operations.
-	 */
-	asm volatile ("" : : : "memory");
-
-	/*
-	 * Clobbers registers used in AArch32 NEON asm operations.
-	 *
-	 * The inner asm statements intentionally keep NEON state in fixed
-	 * registers across adjacent asm blocks. This is not a strictly
-	 * conforming extended-assembly pattern, but it is a well-established
-	 * technique also used by the Linux RAID and OpenZFS RAIDZ SIMD
-	 * implementations.
-	 *
-	 * The inner loops use only scalar integer variables for loop counters
-	 * and pointers, which GCC and Clang allocate to general-purpose
-	 * registers. Functions are also dispatched through pointers, preventing
-	 * inlining. The dummy clobbers below therefore force GCC and Clang to
-	 * save and restore the AAPCS32 callee-saved NEON registers when
-	 * required.
-	 */
-	asm volatile ("" : : : "d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7");
-	asm volatile ("" : : : "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15");
-	asm volatile ("" : : : "d16", "d17", "d18", "d19", "d20", "d21", "d22", "d23");
-	asm volatile ("" : : : "d24", "d25", "d26", "d27", "d28", "d29", "d30", "d31");
-}
-
 void raid_register_neon32(void);
 #endif
 

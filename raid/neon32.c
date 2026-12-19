@@ -2,8 +2,12 @@
 // Copyright (C) 2026 Andrea Mazzoleni
 
 #include "internal.h"
-#include "gf.h"
 #include "cpu.h"
+
+/* reserve the SIMD registers for the hand-written assembly, up to RAID_SIMD_END */
+RAID_SIMD_START
+
+#include "simd.h"
 
 #ifdef CONFIG_NEON32
 /*
@@ -24,7 +28,7 @@ static __always_inline void raid_gen1_neon32_gen(int nd, size_t size, void **vv)
 	raid_neon32_begin();
 
 	for (i = 0; i < size; i += 64) {
-		asm volatile (
+		raid_asm(
 			"vld1.8 {q0}, %0\n"
 			"vld1.8 {q1}, %1\n"
 			"vld1.8 {q2}, %2\n"
@@ -35,7 +39,7 @@ static __always_inline void raid_gen1_neon32_gen(int nd, size_t size, void **vv)
 		);
 
 		for (d = 1; d <= l; ++d) {
-			asm volatile (
+			raid_asm(
 				"vld1.8 {q4}, %0\n"
 				"vld1.8 {q5}, %1\n"
 				"vld1.8 {q6}, %2\n"
@@ -50,7 +54,7 @@ static __always_inline void raid_gen1_neon32_gen(int nd, size_t size, void **vv)
 			);
 		}
 
-		asm volatile (
+		raid_asm(
 			"vst1.8 {q0}, %0\n"
 			"vst1.8 {q1}, %1\n"
 			"vst1.8 {q2}, %2\n"
@@ -82,14 +86,14 @@ static __always_inline void raid_gen2_neon32_gen(int nd, size_t size,
 	raid_neon32_begin();
 
 	/* q14 contains the active reduction polynomial */
-	asm volatile (
+	raid_asm(
 		"vld1.8 {q14}, %0\n"
 		:
 		: "Q" (gfconst16.poly)
 	);
 
 	for (i = 0; i < size; i += 32) {
-		asm volatile (
+		raid_asm(
 			"vld1.8 {q0}, %0\n"
 			"vld1.8 {q1}, %1\n"
 			"vmov q2, q0\n"
@@ -100,12 +104,12 @@ static __always_inline void raid_gen2_neon32_gen(int nd, size_t size,
 
 		for (d = l - 1; d >= 0; --d) {
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"vmov q10, q2\n"
 					"vmov q11, q3\n"
 				);
 			}
-			asm volatile (
+			raid_asm(
 				"vshr.s8 q8, q2, #7\n"
 				"vshl.i8 q2, q2, #1\n"
 				"vand q8, q8, q14\n"
@@ -124,14 +128,14 @@ static __always_inline void raid_gen2_neon32_gen(int nd, size_t size,
 				: "Q" (v[d][i]), "Q" (v[d][i + 16])
 			);
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"veor q2, q2, q10\n"
 					"veor q3, q3, q11\n"
 				);
 			}
 		}
 
-		asm volatile (
+		raid_asm(
 			"vst1.8 {q0}, %0\n"
 			"vst1.8 {q1}, %1\n"
 			"vst1.8 {q2}, %2\n"
@@ -163,7 +167,7 @@ static __always_inline void raid_genz_neon32_gen(int nd, size_t size, void **vv)
 
 	raid_neon32_begin();
 
-	asm volatile (
+	raid_asm(
 		"vld1.8 {q14}, %0\n"
 		"vld1.8 {q15}, %1\n"
 		:
@@ -171,7 +175,7 @@ static __always_inline void raid_genz_neon32_gen(int nd, size_t size, void **vv)
 	);
 
 	for (i = 0; i < size; i += 32) {
-		asm volatile (
+		raid_asm(
 			"vld1.8 {q0}, %0\n"
 			"vld1.8 {q1}, %1\n"
 			"vmov q2, q0\n"
@@ -183,7 +187,7 @@ static __always_inline void raid_genz_neon32_gen(int nd, size_t size, void **vv)
 		);
 
 		for (d = l - 1; d >= 0; --d) {
-			asm volatile (
+			raid_asm(
 				"vshr.s8 q8, q2, #7\n"
 				"vshl.i8 q2, q2, #1\n"
 				"vand q8, q8, q14\n"
@@ -215,7 +219,7 @@ static __always_inline void raid_genz_neon32_gen(int nd, size_t size, void **vv)
 			);
 		}
 
-		asm volatile (
+		raid_asm(
 			"vst1.8 {q0}, %0\n"
 			"vst1.8 {q1}, %1\n"
 			"vst1.8 {q2}, %2\n"
@@ -247,14 +251,14 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 	if (l == 0) {
 		for (d = 0; d < np; ++d)
 			if (v[1 + d] != v[0])
-				memcpy(v[1 + d], v[0], size);
+				__builtin_memcpy(v[1 + d], v[0], size);
 		return;
 	}
 
 	raid_neon32_begin();
 
 	/* generic case with at least two data disks */
-	asm volatile (
+	raid_asm(
 		"vld1.8 {q14}, %0\n"
 		"vmov.i8 q15, #0x0f\n"
 		:
@@ -263,7 +267,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 
 	for (i = 0; i < size; i += 16) {
 		/* last disk without the generator multiplication */
-		asm volatile (
+		raid_asm(
 			"vld1.8 {q0}, %0\n"
 			"vld1.8 {q1}, %0\n"
 			:
@@ -271,13 +275,13 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		);
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"vshr.u8 q8, q0, #4\n"
 				"vand q7, q0, q15\n"
 				"vand q8, q8, q15\n"
 			);
 
-			asm volatile (
+			raid_asm(
 				"vld1.8 {q9}, %0\n"
 				"vld1.8 {q10}, %1\n"
 
@@ -294,7 +298,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		}
 
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"vld1.8 {q9}, %0\n"
 				"vld1.8 {q10}, %1\n"
 
@@ -311,7 +315,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		}
 
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"vld1.8 {q9}, %0\n"
 				"vld1.8 {q10}, %1\n"
 
@@ -328,7 +332,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		}
 
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"vld1.8 {q9}, %0\n"
 				"vld1.8 {q10}, %1\n"
 
@@ -347,11 +351,11 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		/* intermediate disks */
 		for (d = l - 1; d > 0; --d) {
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"vmov q13, q1\n"
 				);
 			}
-			asm volatile (
+			raid_asm(
 				"vshr.s8 q11, q1, #7\n"
 				"vshl.i8 q1, q1, #1\n"
 				"vand q11, q11, q14\n"
@@ -363,18 +367,18 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 				: "Q" (v[d][i])
 			);
 			if (generator == 3) {
-				asm volatile (
+				raid_asm(
 					"veor q1, q1, q13\n"
 				);
 			}
 
 			if (np >= 3) {
-				asm volatile (
+				raid_asm(
 					"vshr.u8 q8, q6, #4\n"
 					"vand q7, q6, q15\n"
 					"vand q8, q8, q15\n"
 				);
-				asm volatile (
+				raid_asm(
 					"vld1.8 {q9}, %0\n"
 					"vld1.8 {q10}, %1\n"
 
@@ -392,7 +396,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 			}
 
 			if (np >= 4) {
-				asm volatile (
+				raid_asm(
 					"vld1.8 {q9}, %0\n"
 					"vld1.8 {q10}, %1\n"
 					"vtbl.8 d22, {d18-d19}, d14\n"
@@ -408,7 +412,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 			}
 
 			if (np >= 5) {
-				asm volatile (
+				raid_asm(
 					"vld1.8 {q9}, %0\n"
 					"vld1.8 {q10}, %1\n"
 					"vtbl.8 d22, {d18-d19}, d14\n"
@@ -424,7 +428,7 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 			}
 
 			if (np >= 6) {
-				asm volatile (
+				raid_asm(
 					"vld1.8 {q9}, %0\n"
 					"vld1.8 {q10}, %1\n"
 					"vtbl.8 d22, {d18-d19}, d14\n"
@@ -442,11 +446,11 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 
 		/* first disk with all coefficients at 1 */
 		if (generator == 3) {
-			asm volatile (
+			raid_asm(
 				"vmov q13, q1\n"
 			);
 		}
-		asm volatile (
+		raid_asm(
 			"vshr.s8 q11, q1, #7\n"
 			"vshl.i8 q1, q1, #1\n"
 			"vand q11, q11, q14\n"
@@ -458,34 +462,34 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 			: "Q" (v[0][i])
 		);
 		if (generator == 3) {
-			asm volatile (
+			raid_asm(
 				"veor q1, q1, q13\n"
 			);
 		}
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"veor q2, q2, q6\n"
 			);
 		}
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"veor q3, q3, q6\n"
 			);
 		}
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"veor q4, q4, q6\n"
 			);
 		}
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"veor q5, q5, q6\n"
 			);
 		}
 
 		/* write parity in increasing order */
-		asm volatile (
+		raid_asm(
 			"vst1.8 {q0}, %0\n"
 			"vst1.8 {q1}, %1\n"
 			: "=Q" (v[nd][i]),
@@ -493,25 +497,25 @@ static __always_inline void raid_genX_neon32(int nd, size_t size,
 		);
 
 		if (np >= 3) {
-			asm volatile (
+			raid_asm(
 				"vst1.8 {q2}, %0\n"
 				: "=Q" (v[nd + 2][i])
 			);
 		}
 		if (np >= 4) {
-			asm volatile (
+			raid_asm(
 				"vst1.8 {q3}, %0\n"
 				: "=Q" (v[nd + 3][i])
 			);
 		}
 		if (np >= 5) {
-			asm volatile (
+			raid_asm(
 				"vst1.8 {q4}, %0\n"
 				: "=Q" (v[nd + 4][i])
 			);
 		}
 		if (np >= 6) {
-			asm volatile (
+			raid_asm(
 				"vst1.8 {q5}, %0\n"
 				: "=Q" (v[nd + 5][i])
 			);
@@ -585,105 +589,105 @@ static __always_inline void raid_recX_neon32_123(int nr, int has_p, int *id, int
 		 * Reconstruction later reuses q15 as the second accumulator,
 		 * therefore reload it on every iteration.
 		 */
-		asm volatile ("vmov.i8 q15, #0x0f");
+		raid_asm("vmov.i8 q15, #0x0f");
 
 		/* selected stored parity */
-		asm volatile ("vld1.8 {q0}, %0" : : "Q" (p[0][i]));
-		asm volatile ("vld1.8 {q1}, %0" : : "Q" (p[0][i + 16]));
+		raid_asm("vld1.8 {q0}, %0" : : "Q" (p[0][i]));
+		raid_asm("vld1.8 {q1}, %0" : : "Q" (p[0][i + 16]));
 
 		if (nr >= 2) {
-			asm volatile ("vld1.8 {q2}, %0" : : "Q" (p[1][i]));
-			asm volatile ("vld1.8 {q3}, %0" : : "Q" (p[1][i + 16]));
+			raid_asm("vld1.8 {q2}, %0" : : "Q" (p[1][i]));
+			raid_asm("vld1.8 {q3}, %0" : : "Q" (p[1][i + 16]));
 		}
 
 		if (nr >= 3) {
-			asm volatile ("vld1.8 {q4}, %0" : : "Q" (p[2][i]));
-			asm volatile ("vld1.8 {q5}, %0" : : "Q" (p[2][i + 16]));
+			raid_asm("vld1.8 {q4}, %0" : : "Q" (p[2][i]));
+			raid_asm("vld1.8 {q5}, %0" : : "Q" (p[2][i + 16]));
 		}
 
 		for (s = 0; s < ns; ++s) {
 			const uint8_t **t = S[s];
 
-			asm volatile ("vld1.8 {q6}, %0" : : "Q" (src[s][i]));
-			asm volatile ("vld1.8 {q7}, %0" : : "Q" (src[s][i + 16]));
+			raid_asm("vld1.8 {q6}, %0" : : "Q" (src[s][i]));
+			raid_asm("vld1.8 {q7}, %0" : : "Q" (src[s][i + 16]));
 
 			if (has_p) {
-				asm volatile ("veor q0, q0, q6");
-				asm volatile ("veor q1, q1, q7");
+				raid_asm("veor q0, q0, q6");
+				raid_asm("veor q1, q1, q7");
 
-				asm volatile ("vshr.u8 q8, q6, #4");
-				asm volatile ("vshr.u8 q9, q7, #4");
-				asm volatile ("vand q6, q6, q15");
-				asm volatile ("vand q7, q7, q15");
-				asm volatile ("vand q8, q8, q15");
-				asm volatile ("vand q9, q9, q15");
+				raid_asm("vshr.u8 q8, q6, #4");
+				raid_asm("vshr.u8 q9, q7, #4");
+				raid_asm("vand q6, q6, q15");
+				raid_asm("vand q7, q7, q15");
+				raid_asm("vand q8, q8, q15");
+				raid_asm("vand q9, q9, q15");
 			} else {
-				asm volatile ("vshr.u8 q8, q6, #4");
-				asm volatile ("vshr.u8 q9, q7, #4");
-				asm volatile ("vand q6, q6, q15");
-				asm volatile ("vand q7, q7, q15");
-				asm volatile ("vand q8, q8, q15");
-				asm volatile ("vand q9, q9, q15");
+				raid_asm("vshr.u8 q8, q6, #4");
+				raid_asm("vshr.u8 q9, q7, #4");
+				raid_asm("vand q6, q6, q15");
+				raid_asm("vand q7, q7, q15");
+				raid_asm("vand q8, q8, q15");
+				raid_asm("vand q9, q9, q15");
 
 				/*
 				 * Q10 = low table
 				 * q11 = high table
 				 * q12/q13 = multiplication temporaries
 				 */
-				asm volatile ("vld1.8 {q10}, %0" : : "Q" (t[0][0]));
-				asm volatile ("vld1.8 {q11}, %0" : : "Q" (t[0][16]));
+				raid_asm("vld1.8 {q10}, %0" : : "Q" (t[0][0]));
+				raid_asm("vld1.8 {q11}, %0" : : "Q" (t[0][16]));
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d12");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d13");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d16");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d17");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q0, q0, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d12");
+				raid_asm("vtbl.8 d25, {d20-d21}, d13");
+				raid_asm("vtbl.8 d26, {d22-d23}, d16");
+				raid_asm("vtbl.8 d27, {d22-d23}, d17");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q0, q0, q12");
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d14");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d15");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d18");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d19");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q1, q1, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d14");
+				raid_asm("vtbl.8 d25, {d20-d21}, d15");
+				raid_asm("vtbl.8 d26, {d22-d23}, d18");
+				raid_asm("vtbl.8 d27, {d22-d23}, d19");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q1, q1, q12");
 			}
 
 			if (nr >= 2) {
-				asm volatile ("vld1.8 {q10}, %0" : : "Q" (t[1][0]));
-				asm volatile ("vld1.8 {q11}, %0" : : "Q" (t[1][16]));
+				raid_asm("vld1.8 {q10}, %0" : : "Q" (t[1][0]));
+				raid_asm("vld1.8 {q11}, %0" : : "Q" (t[1][16]));
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d12");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d13");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d16");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d17");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q2, q2, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d12");
+				raid_asm("vtbl.8 d25, {d20-d21}, d13");
+				raid_asm("vtbl.8 d26, {d22-d23}, d16");
+				raid_asm("vtbl.8 d27, {d22-d23}, d17");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q2, q2, q12");
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d14");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d15");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d18");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d19");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q3, q3, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d14");
+				raid_asm("vtbl.8 d25, {d20-d21}, d15");
+				raid_asm("vtbl.8 d26, {d22-d23}, d18");
+				raid_asm("vtbl.8 d27, {d22-d23}, d19");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q3, q3, q12");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("vld1.8 {q10}, %0" : : "Q" (t[2][0]));
-				asm volatile ("vld1.8 {q11}, %0" : : "Q" (t[2][16]));
+				raid_asm("vld1.8 {q10}, %0" : : "Q" (t[2][0]));
+				raid_asm("vld1.8 {q11}, %0" : : "Q" (t[2][16]));
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d12");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d13");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d16");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d17");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q4, q4, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d12");
+				raid_asm("vtbl.8 d25, {d20-d21}, d13");
+				raid_asm("vtbl.8 d26, {d22-d23}, d16");
+				raid_asm("vtbl.8 d27, {d22-d23}, d17");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q4, q4, q12");
 
-				asm volatile ("vtbl.8 d24, {d20-d21}, d14");
-				asm volatile ("vtbl.8 d25, {d20-d21}, d15");
-				asm volatile ("vtbl.8 d26, {d22-d23}, d18");
-				asm volatile ("vtbl.8 d27, {d22-d23}, d19");
-				asm volatile ("veor q12, q12, q13");
-				asm volatile ("veor q5, q5, q12");
+				raid_asm("vtbl.8 d24, {d20-d21}, d14");
+				raid_asm("vtbl.8 d25, {d20-d21}, d15");
+				raid_asm("vtbl.8 d26, {d22-d23}, d18");
+				raid_asm("vtbl.8 d27, {d22-d23}, d19");
+				raid_asm("veor q12, q12, q13");
+				raid_asm("veor q5, q5, q12");
 			}
 		}
 
@@ -708,36 +712,36 @@ static __always_inline void raid_recX_neon32_123(int nr, int has_p, int *id, int
 		 */
 
 		if (nr >= 3) {
-			asm volatile ("vshr.u8 q9, q4, #4");
-			asm volatile ("vand q8, q4, q15");
-			asm volatile ("vand q9, q9, q15");
+			raid_asm("vshr.u8 q9, q4, #4");
+			raid_asm("vand q8, q4, q15");
+			raid_asm("vand q9, q9, q15");
 
-			asm volatile ("vshr.u8 q11, q5, #4");
-			asm volatile ("vand q10, q5, q15");
-			asm volatile ("vand q11, q11, q15");
+			raid_asm("vshr.u8 q11, q5, #4");
+			raid_asm("vand q10, q5, q15");
+			raid_asm("vand q11, q11, q15");
 		}
 
 		if (nr >= 2) {
-			asm volatile ("vshr.u8 q5, q2, #4");
-			asm volatile ("vand q4, q2, q15");
-			asm volatile ("vand q5, q5, q15");
+			raid_asm("vshr.u8 q5, q2, #4");
+			raid_asm("vand q4, q2, q15");
+			raid_asm("vand q5, q5, q15");
 
-			asm volatile ("vshr.u8 q7, q3, #4");
-			asm volatile ("vand q6, q3, q15");
-			asm volatile ("vand q7, q7, q15");
+			raid_asm("vshr.u8 q7, q3, #4");
+			raid_asm("vand q6, q3, q15");
+			raid_asm("vand q7, q7, q15");
 		}
 
 		/*
 		 * Raw S0 lane1 is q1, so process it before q1 is overwritten
 		 * by the high nibble of lane0.
 		 */
-		asm volatile ("vshr.u8 q3, q1, #4");
-		asm volatile ("vand q2, q1, q15");
-		asm volatile ("vand q3, q3, q15");
+		raid_asm("vshr.u8 q3, q1, #4");
+		raid_asm("vand q2, q1, q15");
+		raid_asm("vand q3, q3, q15");
 
-		asm volatile ("vshr.u8 q1, q0, #4");
-		asm volatile ("vand q0, q0, q15");
-		asm volatile ("vand q1, q1, q15");
+		raid_asm("vshr.u8 q1, q0, #4");
+		raid_asm("vand q0, q0, q15");
+		raid_asm("vand q1, q1, q15");
 
 		/*
 		 * Reconstruction.
@@ -751,69 +755,69 @@ static __always_inline void raid_recX_neon32_123(int nr, int has_p, int *id, int
 			const uint8_t **t = R[j];
 
 			/* coefficient 0 initializes both accumulators */
-			asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[0][0]));
+			raid_asm("vld1.8 {q12}, %0" : : "Q" (t[0][0]));
 
-			asm volatile ("vtbl.8 d28, {d24-d25}, d0");
-			asm volatile ("vtbl.8 d29, {d24-d25}, d1");
-			asm volatile ("vtbl.8 d30, {d24-d25}, d4");
-			asm volatile ("vtbl.8 d31, {d24-d25}, d5");
+			raid_asm("vtbl.8 d28, {d24-d25}, d0");
+			raid_asm("vtbl.8 d29, {d24-d25}, d1");
+			raid_asm("vtbl.8 d30, {d24-d25}, d4");
+			raid_asm("vtbl.8 d31, {d24-d25}, d5");
 
-			asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[0][16]));
+			raid_asm("vld1.8 {q12}, %0" : : "Q" (t[0][16]));
 
-			asm volatile ("vtbl.8 d26, {d24-d25}, d2");
-			asm volatile ("vtbl.8 d27, {d24-d25}, d3");
-			asm volatile ("veor q14, q14, q13");
+			raid_asm("vtbl.8 d26, {d24-d25}, d2");
+			raid_asm("vtbl.8 d27, {d24-d25}, d3");
+			raid_asm("veor q14, q14, q13");
 
-			asm volatile ("vtbl.8 d26, {d24-d25}, d6");
-			asm volatile ("vtbl.8 d27, {d24-d25}, d7");
-			asm volatile ("veor q15, q15, q13");
+			raid_asm("vtbl.8 d26, {d24-d25}, d6");
+			raid_asm("vtbl.8 d27, {d24-d25}, d7");
+			raid_asm("veor q15, q15, q13");
 
 			if (nr >= 2) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[1][0]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[1][0]));
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d8");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d9");
-				asm volatile ("veor q14, q14, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d8");
+				raid_asm("vtbl.8 d27, {d24-d25}, d9");
+				raid_asm("veor q14, q14, q13");
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d12");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d13");
-				asm volatile ("veor q15, q15, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d12");
+				raid_asm("vtbl.8 d27, {d24-d25}, d13");
+				raid_asm("veor q15, q15, q13");
 
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[1][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[1][16]));
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d10");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d11");
-				asm volatile ("veor q14, q14, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d10");
+				raid_asm("vtbl.8 d27, {d24-d25}, d11");
+				raid_asm("veor q14, q14, q13");
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d14");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d15");
-				asm volatile ("veor q15, q15, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d14");
+				raid_asm("vtbl.8 d27, {d24-d25}, d15");
+				raid_asm("veor q15, q15, q13");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[2][0]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[2][0]));
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d16");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d17");
-				asm volatile ("veor q14, q14, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d16");
+				raid_asm("vtbl.8 d27, {d24-d25}, d17");
+				raid_asm("veor q14, q14, q13");
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d20");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d21");
-				asm volatile ("veor q15, q15, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d20");
+				raid_asm("vtbl.8 d27, {d24-d25}, d21");
+				raid_asm("veor q15, q15, q13");
 
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[2][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[2][16]));
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d18");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d19");
-				asm volatile ("veor q14, q14, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d18");
+				raid_asm("vtbl.8 d27, {d24-d25}, d19");
+				raid_asm("veor q14, q14, q13");
 
-				asm volatile ("vtbl.8 d26, {d24-d25}, d22");
-				asm volatile ("vtbl.8 d27, {d24-d25}, d23");
-				asm volatile ("veor q15, q15, q13");
+				raid_asm("vtbl.8 d26, {d24-d25}, d22");
+				raid_asm("vtbl.8 d27, {d24-d25}, d23");
+				raid_asm("veor q15, q15, q13");
 			}
 
-			asm volatile ("vst1.8 {q14}, %0" : "=Q" (pa[j][i]));
-			asm volatile ("vst1.8 {q15}, %0" : "=Q" (pa[j][i + 16]));
+			raid_asm("vst1.8 {q14}, %0" : "=Q" (pa[j][i]));
+			raid_asm("vst1.8 {q15}, %0" : "=Q" (pa[j][i + 16]));
 		}
 	}
 
@@ -886,7 +890,7 @@ static __always_inline void raid_recX_neon32(int nr, int has_p, int *id, int *ip
 		 * Q15 is the low-nibble mask during generation/splitting.
 		 * Reconstruction later reuses q15 as a multiplication temporary.
 		 */
-		asm volatile ("vmov.i8 q15, #0x0f");
+		raid_asm("vmov.i8 q15, #0x0f");
 
 		/*
 		 * Raw syndrome registers:
@@ -899,22 +903,22 @@ static __always_inline void raid_recX_neon32(int nr, int has_p, int *id, int *ip
 		 * q5 = syndrome 5
 		 */
 
-		asm volatile ("vld1.8 {q0}, %0" : : "Q" (p[0][i]));
+		raid_asm("vld1.8 {q0}, %0" : : "Q" (p[0][i]));
 
 		if (nr >= 2)
-			asm volatile ("vld1.8 {q1}, %0" : : "Q" (p[1][i]));
+			raid_asm("vld1.8 {q1}, %0" : : "Q" (p[1][i]));
 
 		if (nr >= 3)
-			asm volatile ("vld1.8 {q2}, %0" : : "Q" (p[2][i]));
+			raid_asm("vld1.8 {q2}, %0" : : "Q" (p[2][i]));
 
 		if (nr >= 4)
-			asm volatile ("vld1.8 {q3}, %0" : : "Q" (p[3][i]));
+			raid_asm("vld1.8 {q3}, %0" : : "Q" (p[3][i]));
 
 		if (nr >= 5)
-			asm volatile ("vld1.8 {q4}, %0" : : "Q" (p[4][i]));
+			raid_asm("vld1.8 {q4}, %0" : : "Q" (p[4][i]));
 
 		if (nr >= 6)
-			asm volatile ("vld1.8 {q5}, %0" : : "Q" (p[5][i]));
+			raid_asm("vld1.8 {q5}, %0" : : "Q" (p[5][i]));
 
 		/*
 		 * During survivor generation:
@@ -930,88 +934,88 @@ static __always_inline void raid_recX_neon32(int nr, int has_p, int *id, int *ip
 		for (s = 0; s < ns; ++s) {
 			const uint8_t **t = S[s];
 
-			asm volatile ("vld1.8 {q6}, %0" : : "Q" (src[s][i]));
+			raid_asm("vld1.8 {q6}, %0" : : "Q" (src[s][i]));
 
 			if (has_p) {
-				asm volatile ("veor q0, q0, q6");
+				raid_asm("veor q0, q0, q6");
 
-				asm volatile ("vshr.u8 q7, q6, #4");
-				asm volatile ("vand q6, q6, q15");
-				asm volatile ("vand q7, q7, q15");
+				raid_asm("vshr.u8 q7, q6, #4");
+				raid_asm("vand q6, q6, q15");
+				raid_asm("vand q7, q7, q15");
 			} else {
-				asm volatile ("vshr.u8 q7, q6, #4");
-				asm volatile ("vand q6, q6, q15");
-				asm volatile ("vand q7, q7, q15");
+				raid_asm("vshr.u8 q7, q6, #4");
+				raid_asm("vand q6, q6, q15");
+				raid_asm("vand q7, q7, q15");
 
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[0][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[0][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[0][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[0][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q0, q0, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q0, q0, q10");
 			}
 
 			if (nr >= 2) {
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[1][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[1][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[1][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[1][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q1, q1, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q1, q1, q10");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[2][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[2][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[2][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[2][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q2, q2, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q2, q2, q10");
 			}
 
 			if (nr >= 4) {
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[3][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[3][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[3][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[3][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q3, q3, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q3, q3, q10");
 			}
 
 			if (nr >= 5) {
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[4][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[4][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[4][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[4][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q4, q4, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q4, q4, q10");
 			}
 
 			if (nr >= 6) {
-				asm volatile ("vld1.8 {q8}, %0" : : "Q" (t[5][0]));
-				asm volatile ("vld1.8 {q9}, %0" : : "Q" (t[5][16]));
+				raid_asm("vld1.8 {q8}, %0" : : "Q" (t[5][0]));
+				raid_asm("vld1.8 {q9}, %0" : : "Q" (t[5][16]));
 
-				asm volatile ("vtbl.8 d20, {d16-d17}, d12");
-				asm volatile ("vtbl.8 d21, {d16-d17}, d13");
-				asm volatile ("vtbl.8 d22, {d18-d19}, d14");
-				asm volatile ("vtbl.8 d23, {d18-d19}, d15");
-				asm volatile ("veor q10, q10, q11");
-				asm volatile ("veor q5, q5, q10");
+				raid_asm("vtbl.8 d20, {d16-d17}, d12");
+				raid_asm("vtbl.8 d21, {d16-d17}, d13");
+				raid_asm("vtbl.8 d22, {d18-d19}, d14");
+				raid_asm("vtbl.8 d23, {d18-d19}, d15");
+				raid_asm("veor q10, q10, q11");
+				raid_asm("veor q5, q5, q10");
 			}
 		}
 
@@ -1029,38 +1033,38 @@ static __always_inline void raid_recX_neon32(int nr, int has_p, int *id, int *ip
 		 */
 
 		if (nr >= 6) {
-			asm volatile ("vshr.u8 q11, q5, #4");
-			asm volatile ("vand q10, q5, q15");
-			asm volatile ("vand q11, q11, q15");
+			raid_asm("vshr.u8 q11, q5, #4");
+			raid_asm("vand q10, q5, q15");
+			raid_asm("vand q11, q11, q15");
 		}
 
 		if (nr >= 5) {
-			asm volatile ("vshr.u8 q9, q4, #4");
-			asm volatile ("vand q8, q4, q15");
-			asm volatile ("vand q9, q9, q15");
+			raid_asm("vshr.u8 q9, q4, #4");
+			raid_asm("vand q8, q4, q15");
+			raid_asm("vand q9, q9, q15");
 		}
 
 		if (nr >= 4) {
-			asm volatile ("vshr.u8 q7, q3, #4");
-			asm volatile ("vand q6, q3, q15");
-			asm volatile ("vand q7, q7, q15");
+			raid_asm("vshr.u8 q7, q3, #4");
+			raid_asm("vand q6, q3, q15");
+			raid_asm("vand q7, q7, q15");
 		}
 
 		if (nr >= 3) {
-			asm volatile ("vshr.u8 q5, q2, #4");
-			asm volatile ("vand q4, q2, q15");
-			asm volatile ("vand q5, q5, q15");
+			raid_asm("vshr.u8 q5, q2, #4");
+			raid_asm("vand q4, q2, q15");
+			raid_asm("vand q5, q5, q15");
 		}
 
 		if (nr >= 2) {
-			asm volatile ("vshr.u8 q3, q1, #4");
-			asm volatile ("vand q2, q1, q15");
-			asm volatile ("vand q3, q3, q15");
+			raid_asm("vshr.u8 q3, q1, #4");
+			raid_asm("vand q2, q1, q15");
+			raid_asm("vand q3, q3, q15");
 		}
 
-		asm volatile ("vshr.u8 q1, q0, #4");
-		asm volatile ("vand q0, q0, q15");
-		asm volatile ("vand q1, q1, q15");
+		raid_asm("vshr.u8 q1, q0, #4");
+		raid_asm("vand q0, q0, q15");
+		raid_asm("vand q1, q1, q15");
 
 		/*
 		 * Reconstruction:
@@ -1075,83 +1079,83 @@ static __always_inline void raid_recX_neon32(int nr, int has_p, int *id, int *ip
 			const uint8_t **t = R[j];
 
 			/* coefficient 0 initializes q14 */
-			asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[0][0]));
-			asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[0][16]));
+			raid_asm("vld1.8 {q12}, %0" : : "Q" (t[0][0]));
+			raid_asm("vld1.8 {q13}, %0" : : "Q" (t[0][16]));
 
-			asm volatile ("vtbl.8 d28, {d24-d25}, d0");
-			asm volatile ("vtbl.8 d29, {d24-d25}, d1");
+			raid_asm("vtbl.8 d28, {d24-d25}, d0");
+			raid_asm("vtbl.8 d29, {d24-d25}, d1");
 
-			asm volatile ("vtbl.8 d30, {d26-d27}, d2");
-			asm volatile ("vtbl.8 d31, {d26-d27}, d3");
+			raid_asm("vtbl.8 d30, {d26-d27}, d2");
+			raid_asm("vtbl.8 d31, {d26-d27}, d3");
 
-			asm volatile ("veor q14, q14, q15");
+			raid_asm("veor q14, q14, q15");
 
 			if (nr >= 2) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[1][0]));
-				asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[1][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[1][0]));
+				raid_asm("vld1.8 {q13}, %0" : : "Q" (t[1][16]));
 
-				asm volatile ("vtbl.8 d30, {d24-d25}, d4");
-				asm volatile ("vtbl.8 d31, {d24-d25}, d5");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d24-d25}, d4");
+				raid_asm("vtbl.8 d31, {d24-d25}, d5");
+				raid_asm("veor q14, q14, q15");
 
-				asm volatile ("vtbl.8 d30, {d26-d27}, d6");
-				asm volatile ("vtbl.8 d31, {d26-d27}, d7");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d26-d27}, d6");
+				raid_asm("vtbl.8 d31, {d26-d27}, d7");
+				raid_asm("veor q14, q14, q15");
 			}
 
 			if (nr >= 3) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[2][0]));
-				asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[2][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[2][0]));
+				raid_asm("vld1.8 {q13}, %0" : : "Q" (t[2][16]));
 
-				asm volatile ("vtbl.8 d30, {d24-d25}, d8");
-				asm volatile ("vtbl.8 d31, {d24-d25}, d9");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d24-d25}, d8");
+				raid_asm("vtbl.8 d31, {d24-d25}, d9");
+				raid_asm("veor q14, q14, q15");
 
-				asm volatile ("vtbl.8 d30, {d26-d27}, d10");
-				asm volatile ("vtbl.8 d31, {d26-d27}, d11");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d26-d27}, d10");
+				raid_asm("vtbl.8 d31, {d26-d27}, d11");
+				raid_asm("veor q14, q14, q15");
 			}
 
 			if (nr >= 4) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[3][0]));
-				asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[3][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[3][0]));
+				raid_asm("vld1.8 {q13}, %0" : : "Q" (t[3][16]));
 
-				asm volatile ("vtbl.8 d30, {d24-d25}, d12");
-				asm volatile ("vtbl.8 d31, {d24-d25}, d13");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d24-d25}, d12");
+				raid_asm("vtbl.8 d31, {d24-d25}, d13");
+				raid_asm("veor q14, q14, q15");
 
-				asm volatile ("vtbl.8 d30, {d26-d27}, d14");
-				asm volatile ("vtbl.8 d31, {d26-d27}, d15");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d26-d27}, d14");
+				raid_asm("vtbl.8 d31, {d26-d27}, d15");
+				raid_asm("veor q14, q14, q15");
 			}
 
 			if (nr >= 5) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[4][0]));
-				asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[4][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[4][0]));
+				raid_asm("vld1.8 {q13}, %0" : : "Q" (t[4][16]));
 
-				asm volatile ("vtbl.8 d30, {d24-d25}, d16");
-				asm volatile ("vtbl.8 d31, {d24-d25}, d17");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d24-d25}, d16");
+				raid_asm("vtbl.8 d31, {d24-d25}, d17");
+				raid_asm("veor q14, q14, q15");
 
-				asm volatile ("vtbl.8 d30, {d26-d27}, d18");
-				asm volatile ("vtbl.8 d31, {d26-d27}, d19");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d26-d27}, d18");
+				raid_asm("vtbl.8 d31, {d26-d27}, d19");
+				raid_asm("veor q14, q14, q15");
 			}
 
 			if (nr >= 6) {
-				asm volatile ("vld1.8 {q12}, %0" : : "Q" (t[5][0]));
-				asm volatile ("vld1.8 {q13}, %0" : : "Q" (t[5][16]));
+				raid_asm("vld1.8 {q12}, %0" : : "Q" (t[5][0]));
+				raid_asm("vld1.8 {q13}, %0" : : "Q" (t[5][16]));
 
-				asm volatile ("vtbl.8 d30, {d24-d25}, d20");
-				asm volatile ("vtbl.8 d31, {d24-d25}, d21");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d24-d25}, d20");
+				raid_asm("vtbl.8 d31, {d24-d25}, d21");
+				raid_asm("veor q14, q14, q15");
 
-				asm volatile ("vtbl.8 d30, {d26-d27}, d22");
-				asm volatile ("vtbl.8 d31, {d26-d27}, d23");
-				asm volatile ("veor q14, q14, q15");
+				raid_asm("vtbl.8 d30, {d26-d27}, d22");
+				raid_asm("vtbl.8 d31, {d26-d27}, d23");
+				raid_asm("veor q14, q14, q15");
 			}
 
-			asm volatile ("vst1.8 {q14}, %0" : "=Q" (pa[j][i]));
+			raid_asm("vst1.8 {q14}, %0" : "=Q" (pa[j][i]));
 		}
 	}
 
@@ -1319,3 +1323,6 @@ void raid_register_neon32(void)
 }
 
 #endif
+
+/* end the SIMD compiler settings opened by RAID_SIMD_START */
+RAID_SIMD_END
