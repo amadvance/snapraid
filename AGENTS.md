@@ -98,6 +98,8 @@ SnapRAID is designed to recover from an interruption, including `SIGKILL`, at an
 
 - **Simplicity First**: Always prefer the simplest and cleanest implementation that fully satisfies the demonstrated requirements. Do not introduce extra state, abstractions, conditions, or defensive handling unless a concrete requirement or verified failure mode needs them. When replacing existing logic, preserve its narrow established semantics instead of broadening it through inferred state from unrelated subsystems.
 - **Smallest Necessary Change** Harmless existing behavior or artifacts do not justify refactoring. Always make the smallest change necessary to satisfy the requirement.
+- **Design Analysis** Before implementing a non-trivial change, analyze the underlying constraints and dependencies, critically evaluate the proposed solution and consider alternative designs.
+- **Critical Review** Minimize conceptual complexity over the number of changed lines or files. Reconsider the overall design when workarounds accumulate, and critically review the complete implementation before finishing.
 
 #### Code Style
 
