@@ -829,7 +829,11 @@ Fichiers inchangés par rapport à avant.
 Fichiers ajoutés qui n\'étaient pas présents auparavant.
 .HP 4
 .I removed
-Fichiers supprimés.
+Fichiers retirés de l\'ensemble protégé. Cela peut inclure
+des fichiers déjà synchronisés qui correspondent désormais à une
+exclusion, même s\'ils sont toujours sur le disque. Après un sync
+réussi, ils ne sont plus protégés par la parité ; leur contenu
+n\'est pas effacé.
 .HP 4
 .I updated
 Fichiers avec une taille ou un horodatage différent,

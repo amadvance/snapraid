@@ -817,7 +817,11 @@ File invariati rispetto a prima.
 File aggiunti che non erano presenti prima.
 .HP 4
 .I removed
-File rimossi.
+File rimossi dall\'insieme protetto. Possono includere file
+già sincronizzati che ora corrispondono a un\'esclusione, anche se
+sono ancora presenti sul disco. Dopo un sync completato con successo
+non sono più protetti dalla parità; il loro contenuto non viene
+cancellato.
 .HP 4
 .I updated
 File con dimensioni o timestamp diversi, il che

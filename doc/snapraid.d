@@ -510,7 +510,10 @@ Commands
 	presented, grouped by:
 		equal - Files unchanged from before.
 		added - Files added that were not present before.
-		removed - Files removed.
+		removed - Files removed from the protected set. This can include
+			previously synced files that now match an exclusion, even if
+			they are still on disk. After a successful sync they are no
+			longer protected by parity; their contents are not deleted.
 		updated - Files with a different size or timestamp, meaning they
 			were modified.
 		moved - Files moved or renamed on the same disk while retaining

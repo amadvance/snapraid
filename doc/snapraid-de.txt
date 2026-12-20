@@ -589,7 +589,11 @@ Nach dem Auflisten aller geänderten Dateien wird eine Zusammenfassung
 der Änderungen präsentiert, gruppiert nach:
     equal - Dateien, die sich seitdem nicht geändert haben.
     added - Neu hinzugefügte Dateien, die vorher nicht vorhanden waren.
-    removed - Entfernte Dateien.
+    removed - Aus dem geschützten Bestand entfernte Dateien. Dazu können
+        zuvor synchronisierte Dateien gehören, die jetzt einem Ausschluss
+        entsprechen, auch wenn sie noch auf der Festplatte vorhanden sind.
+        Nach einem erfolgreichen sync sind sie nicht mehr durch die Parität
+        geschützt; ihr Inhalt wird nicht gelöscht.
     updated - Dateien mit einer anderen Größe oder einem anderen
         Zeitstempel, was bedeutet, dass sie geändert wurden.
     moved - Dateien, die auf derselben Festplatte verschoben oder

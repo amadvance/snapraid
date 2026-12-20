@@ -543,7 +543,11 @@ Commandes (Commands)
 	modifications est présenté, regroupé par :
 		equal - Fichiers inchangés par rapport à avant.
 		added - Fichiers ajoutés qui n'étaient pas présents auparavant.
-		removed - Fichiers supprimés.
+		removed - Fichiers retirés de l'ensemble protégé. Cela peut inclure
+			des fichiers déjà synchronisés qui correspondent désormais à une
+			exclusion, même s'ils sont toujours sur le disque. Après un sync
+			réussi, ils ne sont plus protégés par la parité ; leur contenu
+			n'est pas effacé.
 		updated - Fichiers avec une taille ou un horodatage différent,
 			signifiant qu'ils ont été modifiés.
 		moved - Fichiers déplacés ou renommés sur le même disque tout en

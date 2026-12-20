@@ -796,7 +796,10 @@ Files unchanged from before.
 Files added that were not present before.
 .HP 4
 .I removed
-Files removed.
+Files removed from the protected set. This can include
+previously synced files that now match an exclusion, even if
+they are still on disk. After a successful sync they are no
+longer protected by parity; their contents are not deleted.
 .HP 4
 .I updated
 Files with a different size or timestamp, meaning they

@@ -507,7 +507,10 @@ Polecenia (Commands)
 	podsumowanie zmian, pogrupowane według:
 		equal - Pliki niezmienione od wcześniej.
 		added - Pliki dodane, których wcześniej nie było.
-		removed - Pliki usunięte.
+		removed - Pliki usunięte z chronionego zbioru. Mogą to być również
+			wcześniej zsynchronizowane pliki, które teraz pasują do wykluczenia,
+			nawet jeśli nadal znajdują się na dysku. Po udanym sync nie są już
+			chronione przez parzystość; ich zawartość nie jest usuwana.
 		updated - Pliki o innym rozmiarze lub znaczniku czasu, co oznacza, że
 			zostały zmodyfikowane.
 		moved - Pliki przeniesione lub o zmienionej nazwie na tym samym dysku

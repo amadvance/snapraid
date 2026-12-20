@@ -503,7 +503,10 @@ Comenzi (Commands)
 	grupate după:
 		equal - Fișiere neschimbate față de înainte.
 		added - Fișiere adăugate care nu erau prezente înainte.
-		removed - Fișiere eliminate.
+		removed - Fișiere eliminate din setul protejat. Pot include fișiere
+			sincronizate anterior care acum corespund unei excluderi, chiar dacă
+			sunt încă pe disc. După un sync reușit nu mai sunt protejate de
+			paritate; conținutul lor nu este șters.
 		updated - Fișiere cu o dimensiune sau marcă temporală diferită, ceea ce înseamnă că au
 			fost modificate.
 		moved - Fișiere mutate sau redenumite pe același disc, păstrând

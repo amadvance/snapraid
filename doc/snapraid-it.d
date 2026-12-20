@@ -531,7 +531,11 @@ Comandi (Commands)
 	riepilogo delle modifiche, raggruppate per:
 		equal - File invariati rispetto a prima.
 		added - File aggiunti che non erano presenti prima.
-		removed - File rimossi.
+		removed - File rimossi dall'insieme protetto. Possono includere file
+			già sincronizzati che ora corrispondono a un'esclusione, anche se
+			sono ancora presenti sul disco. Dopo un sync completato con successo
+			non sono più protetti dalla parità; il loro contenuto non viene
+			cancellato.
 		updated - File con dimensioni o timestamp diversi, il che
 			significa che sono stati modificati.
 		moved - File spostati o rinominati sullo stesso disco mantenendo

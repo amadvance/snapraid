@@ -814,7 +814,11 @@ Archivos sin cambios desde antes.
 Archivos agregados que no estaban presentes antes.
 .HP 4
 .I removed
-Archivos eliminados.
+Archivos eliminados del conjunto protegido. Esto puede
+incluir archivos sincronizados previamente que ahora coinciden con
+una exclusión, aunque sigan en el disco. Tras un sync completado
+con éxito ya no están protegidos por la paridad; su contenido no
+se borra.
 .HP 4
 .I updated
 Archivos con un tamaño o marca de tiempo diferente,

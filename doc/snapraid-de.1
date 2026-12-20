@@ -839,7 +839,11 @@ Dateien, die sich seitdem nicht geändert haben.
 Neu hinzugefügte Dateien, die vorher nicht vorhanden waren.
 .HP 4
 .I removed
-Entfernte Dateien.
+Aus dem geschützten Bestand entfernte Dateien. Dazu können
+zuvor synchronisierte Dateien gehören, die jetzt einem Ausschluss
+entsprechen, auch wenn sie noch auf der Festplatte vorhanden sind.
+Nach einem erfolgreichen sync sind sie nicht mehr durch die Parität
+geschützt; ihr Inhalt wird nicht gelöscht.
 .HP 4
 .I updated
 Dateien mit einer anderen Größe oder einem anderen

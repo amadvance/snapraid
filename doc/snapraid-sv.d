@@ -510,7 +510,10 @@ Kommandon (Commands)
 	grupperade efter:
 		equal - Filer oförändrade från tidigare.
 		added - Filer tillagda som inte fanns tidigare.
-		removed - Filer borttagna.
+		removed - Filer borttagna från den skyddade mängden. Detta kan omfatta
+			tidigare synkroniserade filer som nu matchar en exkludering, även om
+			de fortfarande finns på disken. Efter en lyckad sync skyddas de inte
+			längre av pariteten; deras innehåll raderas inte.
 		updated - Filer med en annan storlek eller tidsstämpel, vilket innebär att de
 			modifierades.
 		moved - Filer som flyttats eller bytt namn på samma disk med bibehållen
